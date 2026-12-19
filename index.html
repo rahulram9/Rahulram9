@@ -18,7 +18,7 @@ button{background:#d5ad56;color:#101b2b;font-weight:bold;border:0;cursor:pointer
 button.secondary{background:#263b59;color:white}
 .small{color:#b9c5d5;font-size:13px;text-align:center}
 #dashboard{display:none}
-#authMessage,#profileMessage,#walletMessage{text-align:center;color:#e6bd63;word-break:break-word}
+#authMessage,#profileMessage,#walletMessage,#adminMessage{text-align:center;color:#e6bd63;word-break:break-word}
 .avatar{width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid #d5ad56;display:block;margin:15px auto;background:#263b59}
 label{display:block;margin-top:12px;color:#e6bd63}
 hr{border:0;border-top:1px solid #53647c;margin:22px 0}
@@ -30,10 +30,11 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
 .data-row{padding:11px 0;border-bottom:1px solid #53647c}
 .data-row:last-child{border-bottom:0}
 .data-title{font-weight:bold;overflow-wrap:anywhere}
-.data-meta{font-size:12px;color:#b9c5d5;margin-top:4px}
+.data-meta{font-size:12px;color:#b9c5d5;margin-top:4px;overflow-wrap:anywhere}
 .empty{font-size:13px;color:#b9c5d5;text-align:center;padding:12px 0}
 .status{color:#e6bd63}
 .notice{background:#0b1a30;border-radius:10px;padding:12px;color:#cbd5e1;font-size:13px;line-height:1.5}
+#adminPanel{display:none}
 </style>
 </head>
 <body>
@@ -86,6 +87,30 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
   Withdrawal request सुविधा अभी तैयार की जा रही है। न्यूनतम निकासी ₹200 होगी। असली निकासी शुरू करने से पहले सुरक्षित server-side balance और payment verification जोड़ना जरूरी है।
 </div>
 <button class="secondary" onclick="refreshWallet()">Refresh Wallet</button>
+
+<hr>
+<div id="adminPanel">
+  <h2>👑 Admin Dashboard</h2>
+  <div class="wallet-grid">
+    <div class="wallet-tile">
+      <div class="wallet-label">Total Users</div>
+      <div class="wallet-value" id="adminUsers">0</div>
+    </div>
+    <div class="wallet-tile">
+      <div class="wallet-label">Total Wallet Balance</div>
+      <div class="wallet-value" id="adminWallets">₹0.00</div>
+    </div>
+  </div>
+  <button class="secondary" onclick="loadAdminData()">Refresh Admin Data</button>
+  <p id="adminMessage"></p>
+  <h3 style="color:#e6bd63">Registered Users</h3>
+  <div id="adminUsersList" class="data-list">
+    <p class="empty">Admin data loading...</p>
+  </div>
+  <div class="notice">
+    यह पैनल केवल Admin role वाले लॉगिन यूज़र को दिखेगा। यहाँ अभी केवल Users और Wallet का कुल balance देखा जा सकता है; किसी का balance बदलने या withdrawal approve करने की सुविधा नहीं है।
+  </div>
+</div>
 
 <hr>
 <h2>Edit Profile</h2>
@@ -189,8 +214,10 @@ async function loadProfile(user){
   document.getElementById("userEmail").value=user.email||"";
   document.getElementById("userId").value=user.id;
   document.getElementById("avatar").src=profile.avatar_url||"https://placehold.co/120x120?text=Photo";
+  document.getElementById("adminPanel").style.display="none";
   message("profileMessage","Profile loaded successfully!");
   await refreshWallet();
+  await loadAdminData();
 }
 
 async function refreshWallet(){
@@ -256,6 +283,57 @@ async function refreshWallet(){
   }
 }
 
+async function loadAdminData(){
+  const panel=document.getElementById("adminPanel");
+  if(!currentUser){
+    panel.style.display="none";
+    return;
+  }
+
+  message("adminMessage","Admin permission जाँची जा रही है...");
+  const {data:profile,error:profileError}=await supabaseClient
+    .from("profiles")
+    .select("role")
+    .eq("id",currentUser.id)
+    .single();
+
+  if(profileError || profile?.role!=="admin"){
+    panel.style.display="none";
+    return;
+  }
+
+  panel.style.display="block";
+  message("adminMessage","Admin data लोड हो रहा है...");
+
+  const [usersResult,walletsResult]=await Promise.all([
+    supabaseClient.from("profiles").select("id,full_name,phone,role").order("created_at",{ascending:false}),
+    supabaseClient.from("wallets").select("balance")
+  ]);
+
+  if(usersResult.error || walletsResult.error){
+    message("adminMessage","Error: "+(usersResult.error||walletsResult.error).message);
+    return;
+  }
+
+  const users=usersResult.data||[];
+  const wallets=walletsResult.data||[];
+  const totalBalance=wallets.reduce((sum,item)=>sum+Number(item.balance||0),0);
+
+  document.getElementById("adminUsers").textContent=String(users.length);
+  document.getElementById("adminWallets").textContent=formatMoney(totalBalance);
+  document.getElementById("adminUsersList").innerHTML=users.length
+    ? users.map(user=>
+      '<div class="data-row">'+
+      '<div class="data-title">'+safeText(user.full_name||"No Name")+'</div>'+
+      '<div class="data-meta">Phone: '+safeText(user.phone||"Not added")+
+      ' · Role: '+safeText(user.role||"user")+'</div>'+
+      '</div>'
+    ).join("")
+    : '<p class="empty">अभी कोई user नहीं है।</p>';
+
+  message("adminMessage","Admin data successfully loaded.");
+}
+
 async function saveProfile(){
   if(!currentUser)return;
   const name=document.getElementById("editName").value.trim();
@@ -269,6 +347,7 @@ async function saveProfile(){
   const {error:metadataError}=await supabaseClient.auth.updateUser({data:{full_name:name,phone:phone}});
   if(metadataError){message("profileMessage","Profile saved, but account details sync error: "+metadataError.message);return;}
   message("profileMessage","Profile updated successfully!");
+  if(document.getElementById("adminPanel").style.display!=="none")await loadAdminData();
 }
 
 async function changePassword(){
@@ -320,6 +399,7 @@ async function logout(){
   await supabaseClient.auth.signOut();
   currentUser=null;
   document.getElementById("dashboard").style.display="none";
+  document.getElementById("adminPanel").style.display="none";
   document.getElementById("authBox").style.display="block";
   message("authMessage","आप Logout हो गए हैं।");
 }
@@ -332,6 +412,7 @@ supabaseClient.auth.onAuthStateChange((event,session)=>{
   if(event==="SIGNED_OUT"){
     currentUser=null;
     document.getElementById("dashboard").style.display="none";
+    document.getElementById("adminPanel").style.display="none";
     document.getElementById("authBox").style.display="block";
   }
 });
