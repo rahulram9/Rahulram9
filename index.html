@@ -327,11 +327,39 @@ async function loadAdminData(){
       '<div class="data-title">'+safeText(user.full_name||"No Name")+'</div>'+
       '<div class="data-meta">Phone: '+safeText(user.phone||"Not added")+
       ' · Role: '+safeText(user.role||"user")+'</div>'+
+      '<button type="button" class="secondary" onclick="adjustUserWallet(\''+safeText(user.id)+'\',\'credit\')">Add Wallet Money</button>'+
+      '<button type="button" class="secondary" onclick="adjustUserWallet(\''+safeText(user.id)+'\',\'debit\')">Deduct Wallet Money</button>'+
       '</div>'
     ).join("")
     : '<p class="empty">अभी कोई user नहीं है।</p>';
 
   message("adminMessage","Admin data successfully loaded.");
+}
+
+async function adjustUserWallet(userId, action){
+  if(!currentUser){message("adminMessage","पहले Admin Login करें।");return;}
+  const actionLabel=action==="credit"?"Add":"Deduct";
+  const rawAmount=window.prompt(actionLabel+" करने की राशि (₹) लिखें:");
+  if(rawAmount===null)return;
+  const amount=Number(rawAmount.trim());
+  if(!Number.isFinite(amount)||amount<=0){message("adminMessage","सही राशि लिखें।");return;}
+  if(amount>1000000){message("adminMessage","एक बार में अधिकतम ₹10,00,000 की सीमा है।");return;}
+  const description=window.prompt("कारण लिखें (जैसे verified payment / correction):");
+  if(description===null)return;
+  if(!description.trim()){message("adminMessage","कारण लिखना जरूरी है।");return;}
+  const confirmed=window.confirm("क्या आप ₹"+amount.toFixed(2)+" "+(action==="credit"?"जोड़ना":"घटाना")+" चाहते हैं? यह बदलाव Wallet और Transaction में दर्ज होगा।");
+  if(!confirmed)return;
+  message("adminMessage","Wallet update हो रहा है...");
+  const {data,error}=await supabaseClient.rpc("admin_adjust_wallet",{
+    p_user_id:userId,
+    p_amount:amount,
+    p_action:action,
+    p_description:description.trim()
+  });
+  if(error){message("adminMessage","Wallet update error: "+error.message);return;}
+  message("adminMessage","Wallet update सफल। नया balance: "+formatMoney(data));
+  await loadAdminData();
+  if(userId===currentUser.id)await refreshWallet();
 }
 
 async function saveProfile(){
@@ -412,11 +440,4 @@ supabaseClient.auth.onAuthStateChange((event,session)=>{
   if(event==="SIGNED_OUT"){
     currentUser=null;
     document.getElementById("dashboard").style.display="none";
-    document.getElementById("adminPanel").style.display="none";
-    document.getElementById("authBox").style.display="block";
-  }
-});
-checkLogin();
-</script>
-</body>
-</html>
+    document.getEl
