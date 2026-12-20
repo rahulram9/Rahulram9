@@ -54,7 +54,18 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
 <input id="phone" type="tel" placeholder="Enter phone number">
 <button onclick="signup()">Create Account</button>
 <button class="secondary" onclick="login()">Login</button>
+<button class="secondary" onclick="forgotPassword()">Forgot Password / पासवर्ड भूल गए?</button>
 <p id="authMessage"></p>
+</div>
+
+<div id="resetPasswordBox" class="card" style="display:none">
+<h2>नया Password सेट करें</h2>
+<label>New Password</label>
+<input id="recoveryNewPassword" type="password" placeholder="कम से कम 8 अक्षर">
+<label>Confirm New Password</label>
+<input id="recoveryConfirmPassword" type="password" placeholder="दोबारा Password लिखें">
+<button onclick="saveRecoveryPassword()">Set New Password</button>
+<p id="recoveryMessage"></p>
 </div>
 
 <div id="dashboard" class="card">
@@ -177,6 +188,33 @@ async function signup(){
   if(error){message("authMessage",error.message);return;}
   if(data.session){await loadProfile(data.user);}
   else{message("authMessage","Account बन गया। Email confirmation करें, फिर Login करें।");}
+}
+
+async function forgotPassword(){
+  const email=document.getElementById("email").value.trim();
+  if(!email){message("authMessage","पहले Email Address भरें।");return;}
+  message("authMessage","Password reset link भेजा जा रहा है...");
+  const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{
+    redirectTo:window.location.origin+window.location.pathname
+  });
+  if(error){message("authMessage","Error: "+error.message);return;}
+  message("authMessage","अगर यह Email registered है, तो Password reset link भेज दिया गया है। Gmail Inbox और Spam folder देखें।");
+}
+
+async function saveRecoveryPassword(){
+  const password=document.getElementById("recoveryNewPassword").value;
+  const confirm=document.getElementById("recoveryConfirmPassword").value;
+  if(password.length<8){message("recoveryMessage","Password कम से कम 8 अक्षर का रखें।");return;}
+  if(password!==confirm){message("recoveryMessage","दोनों Password एक जैसे नहीं हैं।");return;}
+  message("recoveryMessage","Password अपडेट हो रहा है...");
+  const {error}=await supabaseClient.auth.updateUser({password});
+  if(error){message("recoveryMessage","Error: "+error.message);return;}
+  document.getElementById("recoveryNewPassword").value="";
+  document.getElementById("recoveryConfirmPassword").value="";
+  message("recoveryMessage","नया Password सेट हो गया। अब Login करें।");
+  await supabaseClient.auth.signOut();
+  document.getElementById("resetPasswordBox").style.display="none";
+  document.getElementById("authBox").style.display="block";
 }
 
 async function login(){
@@ -327,39 +365,11 @@ async function loadAdminData(){
       '<div class="data-title">'+safeText(user.full_name||"No Name")+'</div>'+
       '<div class="data-meta">Phone: '+safeText(user.phone||"Not added")+
       ' · Role: '+safeText(user.role||"user")+'</div>'+
-      '<button type="button" class="secondary" onclick="adjustUserWallet(\''+safeText(user.id)+'\',\'credit\')">Add Wallet Money</button>'+
-      '<button type="button" class="secondary" onclick="adjustUserWallet(\''+safeText(user.id)+'\',\'debit\')">Deduct Wallet Money</button>'+
       '</div>'
     ).join("")
     : '<p class="empty">अभी कोई user नहीं है।</p>';
 
   message("adminMessage","Admin data successfully loaded.");
-}
-
-async function adjustUserWallet(userId, action){
-  if(!currentUser){message("adminMessage","पहले Admin Login करें।");return;}
-  const actionLabel=action==="credit"?"Add":"Deduct";
-  const rawAmount=window.prompt(actionLabel+" करने की राशि (₹) लिखें:");
-  if(rawAmount===null)return;
-  const amount=Number(rawAmount.trim());
-  if(!Number.isFinite(amount)||amount<=0){message("adminMessage","सही राशि लिखें।");return;}
-  if(amount>1000000){message("adminMessage","एक बार में अधिकतम ₹10,00,000 की सीमा है।");return;}
-  const description=window.prompt("कारण लिखें (जैसे verified payment / correction):");
-  if(description===null)return;
-  if(!description.trim()){message("adminMessage","कारण लिखना जरूरी है।");return;}
-  const confirmed=window.confirm("क्या आप ₹"+amount.toFixed(2)+" "+(action==="credit"?"जोड़ना":"घटाना")+" चाहते हैं? यह बदलाव Wallet और Transaction में दर्ज होगा।");
-  if(!confirmed)return;
-  message("adminMessage","Wallet update हो रहा है...");
-  const {data,error}=await supabaseClient.rpc("admin_adjust_wallet",{
-    p_user_id:userId,
-    p_amount:amount,
-    p_action:action,
-    p_description:description.trim()
-  });
-  if(error){message("adminMessage","Wallet update error: "+error.message);return;}
-  message("adminMessage","Wallet update सफल। नया balance: "+formatMoney(data));
-  await loadAdminData();
-  if(userId===currentUser.id)await refreshWallet();
 }
 
 async function saveProfile(){
@@ -437,7 +447,19 @@ async function checkLogin(){
   if(data.session)await loadProfile(data.session.user);
 }
 supabaseClient.auth.onAuthStateChange((event,session)=>{
+  if(event==="PASSWORD_RECOVERY"){
+    document.getElementById("authBox").style.display="none";
+    document.getElementById("dashboard").style.display="none";
+    document.getElementById("resetPasswordBox").style.display="block";
+  }
   if(event==="SIGNED_OUT"){
     currentUser=null;
     document.getElementById("dashboard").style.display="none";
-    document.getEl
+    document.getElementById("adminPanel").style.display="none";
+    document.getElementById("authBox").style.display="block";
+  }
+});
+checkLogin();
+</script>
+</body>
+</html>
