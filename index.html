@@ -54,18 +54,7 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
 <input id="phone" type="tel" placeholder="Enter phone number">
 <button onclick="signup()">Create Account</button>
 <button class="secondary" onclick="login()">Login</button>
-<button class="secondary" onclick="forgotPassword()">Forgot Password / पासवर्ड भूल गए?</button>
 <p id="authMessage"></p>
-</div>
-
-<div id="resetPasswordBox" class="card" style="display:none">
-<h2>नया Password सेट करें</h2>
-<label>New Password</label>
-<input id="recoveryNewPassword" type="password" placeholder="कम से कम 8 अक्षर">
-<label>Confirm New Password</label>
-<input id="recoveryConfirmPassword" type="password" placeholder="दोबारा Password लिखें">
-<button onclick="saveRecoveryPassword()">Set New Password</button>
-<p id="recoveryMessage"></p>
 </div>
 
 <div id="dashboard" class="card">
@@ -114,6 +103,23 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
   </div>
   <button class="secondary" onclick="loadAdminData()">Refresh Admin Data</button>
   <p id="adminMessage"></p>
+
+  <h3 style="color:#e6bd63">Wallet Management</h3>
+  <label>User ID (जिसका wallet बदलना है)</label>
+  <input id="walletTargetUserId" type="text" placeholder="Registered Users से User ID कॉपी करें">
+  <label>Amount (₹)</label>
+  <input id="walletAdjustAmount" type="number" min="0.01" step="0.01" placeholder="जैसे 100">
+  <label>Action</label>
+  <select id="walletAdjustAction">
+    <option value="credit">Credit – पैसे जोड़ें</option>
+    <option value="debit">Debit – पैसे घटाएँ</option>
+  </select>
+  <label>Description</label>
+  <input id="walletAdjustDescription" type="text" maxlength="200" placeholder="कारण लिखें">
+  <button onclick="adminAdjustWallet()">Update Wallet</button>
+  <p id="walletAdminMessage"></p>
+  <div class="notice">सिर्फ verified payment मिलने या सही correction के लिए balance बदलें। बिना payment verify किए किसी wallet में पैसे न जोड़ें। हर बदलाव transaction में दर्ज होगा।</div>
+
   <h3 style="color:#e6bd63">Registered Users</h3>
   <div id="adminUsersList" class="data-list">
     <p class="empty">Admin data loading...</p>
@@ -188,33 +194,6 @@ async function signup(){
   if(error){message("authMessage",error.message);return;}
   if(data.session){await loadProfile(data.user);}
   else{message("authMessage","Account बन गया। Email confirmation करें, फिर Login करें।");}
-}
-
-async function forgotPassword(){
-  const email=document.getElementById("email").value.trim();
-  if(!email){message("authMessage","पहले Email Address भरें।");return;}
-  message("authMessage","Password reset link भेजा जा रहा है...");
-  const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{
-    redirectTo:window.location.origin+window.location.pathname
-  });
-  if(error){message("authMessage","Error: "+error.message);return;}
-  message("authMessage","अगर यह Email registered है, तो Password reset link भेज दिया गया है। Gmail Inbox और Spam folder देखें।");
-}
-
-async function saveRecoveryPassword(){
-  const password=document.getElementById("recoveryNewPassword").value;
-  const confirm=document.getElementById("recoveryConfirmPassword").value;
-  if(password.length<8){message("recoveryMessage","Password कम से कम 8 अक्षर का रखें।");return;}
-  if(password!==confirm){message("recoveryMessage","दोनों Password एक जैसे नहीं हैं।");return;}
-  message("recoveryMessage","Password अपडेट हो रहा है...");
-  const {error}=await supabaseClient.auth.updateUser({password});
-  if(error){message("recoveryMessage","Error: "+error.message);return;}
-  document.getElementById("recoveryNewPassword").value="";
-  document.getElementById("recoveryConfirmPassword").value="";
-  message("recoveryMessage","नया Password सेट हो गया। अब Login करें।");
-  await supabaseClient.auth.signOut();
-  document.getElementById("resetPasswordBox").style.display="none";
-  document.getElementById("authBox").style.display="block";
 }
 
 async function login(){
@@ -365,11 +344,38 @@ async function loadAdminData(){
       '<div class="data-title">'+safeText(user.full_name||"No Name")+'</div>'+
       '<div class="data-meta">Phone: '+safeText(user.phone||"Not added")+
       ' · Role: '+safeText(user.role||"user")+'</div>'+
+      '<div class="data-meta">User ID: '+safeText(user.id)+'</div>'+
       '</div>'
     ).join("")
     : '<p class="empty">अभी कोई user नहीं है।</p>';
 
   message("adminMessage","Admin data successfully loaded.");
+}
+
+async function adminAdjustWallet(){
+  const msg=document.getElementById("walletAdminMessage");
+  if(!currentUser){msg.textContent="पहले Admin login करें।";return;}
+  const userId=document.getElementById("walletTargetUserId").value.trim();
+  const amount=Number(document.getElementById("walletAdjustAmount").value);
+  const action=document.getElementById("walletAdjustAction").value;
+  const description=document.getElementById("walletAdjustDescription").value.trim();
+  const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if(!uuidPattern.test(userId)){msg.textContent="सही User ID डालें।";return;}
+  if(!Number.isFinite(amount)||amount<=0){msg.textContent="सही positive amount डालें।";return;}
+  if(!description){msg.textContent="बदलाव का कारण लिखें।";return;}
+  msg.textContent="Wallet update हो रहा है...";
+  const {data,error}=await supabaseClient.rpc("admin_adjust_wallet",{
+    p_user_id:userId,
+    p_amount:amount,
+    p_action:action,
+    p_description:description
+  });
+  if(error){msg.textContent="Error: "+error.message;return;}
+  msg.textContent="Wallet updated. नया balance: "+formatMoney(data);
+  document.getElementById("walletAdjustAmount").value="";
+  document.getElementById("walletAdjustDescription").value="";
+  await refreshWallet();
+  await loadAdminData();
 }
 
 async function saveProfile(){
@@ -447,11 +453,6 @@ async function checkLogin(){
   if(data.session)await loadProfile(data.session.user);
 }
 supabaseClient.auth.onAuthStateChange((event,session)=>{
-  if(event==="PASSWORD_RECOVERY"){
-    document.getElementById("authBox").style.display="none";
-    document.getElementById("dashboard").style.display="none";
-    document.getElementById("resetPasswordBox").style.display="block";
-  }
   if(event==="SIGNED_OUT"){
     currentUser=null;
     document.getElementById("dashboard").style.display="none";
