@@ -11,11 +11,14 @@ body{margin:0;background:#081426;color:white;font-family:Arial,sans-serif;paddin
 .container{max-width:480px;margin:25px auto}
 .card{background:#11233d;padding:22px;border-radius:18px;border:1px solid #c9a44c;margin-bottom:18px}
 h1,h2{color:#e6bd63;text-align:center}
+h3{color:#e6bd63}
 .logo{text-align:center;color:#e6bd63;font-size:27px;font-weight:bold}
-input,button{width:100%;padding:13px;margin:8px 0;border-radius:9px;border:1px solid #53647c;font-size:16px}
-input{background:#fff;color:#111}
+input,select,button{width:100%;padding:13px;margin:8px 0;border-radius:9px;border:1px solid #53647c;font-size:16px}
+input,select{background:#fff;color:#111}
 button{background:#d5ad56;color:#101b2b;font-weight:bold;border:0;cursor:pointer}
 button.secondary{background:#263b59;color:white}
+button.danger{background:#9f3434;color:white}
+button.small-btn{width:auto;padding:8px 12px;font-size:13px;margin:5px 5px 0 0}
 .small{color:#b9c5d5;font-size:13px;text-align:center}
 #dashboard{display:none}
 #authMessage,#profileMessage,#walletMessage,#adminMessage{text-align:center;color:#e6bd63;word-break:break-word}
@@ -32,9 +35,11 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
 .data-title{font-weight:bold;overflow-wrap:anywhere}
 .data-meta{font-size:12px;color:#b9c5d5;margin-top:4px;overflow-wrap:anywhere}
 .empty{font-size:13px;color:#b9c5d5;text-align:center;padding:12px 0}
-.status{color:#e6bd63}
+.status{color:#e6bd63;word-break:break-word}
 .notice{background:#0b1a30;border-radius:10px;padding:12px;color:#cbd5e1;font-size:13px;line-height:1.5}
 #adminPanel{display:none}
+.admin-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.admin-actions button{flex:1 1 95px}
 </style>
 </head>
 <body>
@@ -77,11 +82,9 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
   </div>
 </div>
 <p id="walletMessage"></p>
-
-<h3 style="color:#e6bd63">Recent Transactions</h3>
+<h3>Recent Transactions</h3>
 <div id="transactionsList" class="data-list"><p class="empty">Loading transactions...</p></div>
-
-<h3 style="color:#e6bd63">Withdrawal History</h3>
+<h3>Withdrawal History</h3>
 <div id="withdrawalsList" class="data-list"><p class="empty">Loading withdrawals...</p></div>
 <div class="notice">
   Withdrawal request सुविधा अभी तैयार की जा रही है। न्यूनतम निकासी ₹200 होगी। असली निकासी शुरू करने से पहले सुरक्षित server-side balance और payment verification जोड़ना जरूरी है।
@@ -104,7 +107,7 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
   <button class="secondary" onclick="loadAdminData()">Refresh Admin Data</button>
   <p id="adminMessage"></p>
 
-  <h3 style="color:#e6bd63">Wallet Management</h3>
+  <h3>Wallet Management</h3>
   <label>User ID (जिसका wallet बदलना है)</label>
   <input id="walletTargetUserId" type="text" placeholder="Registered Users से User ID कॉपी करें">
   <label>Amount (₹)</label>
@@ -120,12 +123,23 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
   <p id="walletAdminMessage"></p>
   <div class="notice">सिर्फ verified payment मिलने या सही correction के लिए balance बदलें। बिना payment verify किए किसी wallet में पैसे न जोड़ें। हर बदलाव transaction में दर्ज होगा।</div>
 
-  <h3 style="color:#e6bd63">Registered Users</h3>
-  <div id="adminUsersList" class="data-list">
-    <p class="empty">Admin data loading...</p>
-  </div>
+  <h3>Registered Users</h3>
+  <div id="adminUsersList" class="data-list"><p class="empty">Admin data loading...</p></div>
+
   <hr>
-  <h3 style="color:#e6bd63">Withdrawal Management</h3>
+  <h3>Category Management</h3>
+  <p class="small" style="text-align:left">यहाँ से Store की categories जोड़ें, नाम बदलें, छिपाएँ या क्रम बदलें।</p>
+  <label>नई Category का नाम</label>
+  <input id="newCategoryName" type="text" maxlength="80" placeholder="जैसे Fashion & Clothing">
+  <label>Category Slug (अंग्रेज़ी में, unique)</label>
+  <input id="newCategorySlug" type="text" maxlength="100" placeholder="जैसे fashion-clothing">
+  <button onclick="addCategory()">Add Category</button>
+  <p id="categoryAdminMessage" class="status"></p>
+  <div id="adminCategoriesList" class="data-list"><p class="empty">Categories loading...</p></div>
+  <div class="notice">किसी category में products जुड़े हों तो उसे delete नहीं किया जा सकेगा। पहले products की category बदलें या category को Inactive करें। Category का नाम बदलने पर उससे जुड़े products का category नाम भी update करने की कोशिश होगी।</div>
+
+  <hr>
+  <h3>Withdrawal Management</h3>
   <p class="small" style="text-align:left">Pending withdrawal requests यहाँ देखें और approve या reject करें।</p>
   <button class="secondary" onclick="loadAdminWithdrawals()">Refresh Withdrawal Requests</button>
   <p id="withdrawalAdminMessage"></p>
@@ -167,9 +181,7 @@ const SUPABASE_KEY = "sb_publishable_9yn-gBZyDYkGlRTWRrLHEg_1WGv6jeh";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let currentUser = null;
 
-function message(id,text){
-  document.getElementById(id).textContent=text;
-}
+function message(id,text){ document.getElementById(id).textContent=text; }
 function formatMoney(value){
   const number=Number(value||0);
   return "₹"+number.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -183,6 +195,10 @@ function formatDate(value){
   if(!value)return "";
   const date=new Date(value);
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("en-IN");
+}
+function makeSlug(value){
+  return String(value||"").trim().toLowerCase()
+    .replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
 }
 
 async function signup(){
@@ -215,7 +231,6 @@ async function loadProfile(user){
   let {data:profile,error}=await supabaseClient.from("profiles")
     .select("*").eq("id",user.id).maybeSingle();
   if(error){message("authMessage","Profile error: "+error.message);return;}
-
   if(!profile){
     const {data:newProfile,error:insertError}=await supabaseClient.from("profiles")
       .insert({
@@ -227,7 +242,6 @@ async function loadProfile(user){
     if(insertError){message("authMessage","Profile error: "+insertError.message);return;}
     profile=newProfile;
   }
-
   document.getElementById("authBox").style.display="none";
   document.getElementById("dashboard").style.display="block";
   document.getElementById("editName").value=profile.full_name||"";
@@ -246,115 +260,69 @@ async function refreshWallet(){
   message("walletMessage","Wallet data लोड हो रहा है...");
   document.getElementById("transactionsList").innerHTML='<p class="empty">Loading...</p>';
   document.getElementById("withdrawalsList").innerHTML='<p class="empty">Loading...</p>';
-
   const [walletResult,transactionResult,withdrawalResult]=await Promise.all([
-    supabaseClient.from("wallets").select("balance")
-      .eq("user_id",currentUser.id).maybeSingle(),
-    supabaseClient.from("transactions")
-      .select("amount,type,description,status,created_at")
+    supabaseClient.from("wallets").select("balance").eq("user_id",currentUser.id).maybeSingle(),
+    supabaseClient.from("transactions").select("amount,type,description,status,created_at")
       .eq("user_id",currentUser.id).order("created_at",{ascending:false}).limit(20),
-    supabaseClient.from("withdrawals")
-      .select("amount,payment_method,status,created_at")
+    supabaseClient.from("withdrawals").select("amount,payment_method,status,created_at")
       .eq("user_id",currentUser.id).order("created_at",{ascending:false}).limit(20)
   ]);
-
   if(walletResult.error){
     document.getElementById("walletBalance").textContent="—";
     message("walletMessage","Wallet error: "+walletResult.error.message);
   }else{
     document.getElementById("walletBalance").textContent=formatMoney(walletResult.data?.balance||0);
-    message("walletMessage",walletResult.data
-      ? "Wallet balance सफलतापूर्वक लोड हुआ।"
-      : "अभी Wallet record नहीं मिला। Balance ₹0 दिखाया जा रहा है।");
+    message("walletMessage",walletResult.data?"Wallet balance सफलतापूर्वक लोड हुआ।":"अभी Wallet record नहीं मिला। Balance ₹0 दिखाया जा रहा है।");
   }
-
   if(transactionResult.error){
-    document.getElementById("transactionsList").innerHTML=
-      '<p class="empty">Transactions error: '+safeText(transactionResult.error.message)+'</p>';
+    document.getElementById("transactionsList").innerHTML='<p class="empty">Transactions error: '+safeText(transactionResult.error.message)+'</p>';
     document.getElementById("totalEarnings").textContent="—";
   }else{
     const rows=transactionResult.data||[];
     const earnings=rows.reduce((sum,item)=>{
-      const kind=String(item.type||"").toLowerCase();
-      const status=String(item.status||"").toLowerCase();
+      const kind=String(item.type||"").toLowerCase(), status=String(item.status||"").toLowerCase();
       return (["credit","earning","earned"].includes(kind)&&["completed","success","paid","approved"].includes(status))
         ? sum+Number(item.amount||0) : sum;
     },0);
     document.getElementById("totalEarnings").textContent=formatMoney(earnings);
     document.getElementById("transactionsList").innerHTML=rows.length
-      ? rows.map(item=>'<div class="data-row"><div class="data-title">'+
-        safeText(item.description||item.type||"Transaction")+' — '+formatMoney(item.amount)+
-        '</div><div class="data-meta">'+safeText(item.type||"")+' · '+
-        safeText(item.status||"pending")+' · '+safeText(formatDate(item.created_at))+
-        '</div></div>').join("")
+      ? rows.map(item=>'<div class="data-row"><div class="data-title">'+safeText(item.description||item.type||"Transaction")+' — '+formatMoney(item.amount)+'</div><div class="data-meta">'+safeText(item.type||"")+' · '+safeText(item.status||"pending")+' · '+safeText(formatDate(item.created_at))+'</div></div>').join("")
       : '<p class="empty">अभी कोई transaction नहीं है।</p>';
   }
-
   if(withdrawalResult.error){
-    document.getElementById("withdrawalsList").innerHTML=
-      '<p class="empty">Withdrawal error: '+safeText(withdrawalResult.error.message)+'</p>';
+    document.getElementById("withdrawalsList").innerHTML='<p class="empty">Withdrawal error: '+safeText(withdrawalResult.error.message)+'</p>';
   }else{
     const rows=withdrawalResult.data||[];
     document.getElementById("withdrawalsList").innerHTML=rows.length
-      ? rows.map(item=>'<div class="data-row"><div class="data-title">'+
-        formatMoney(item.amount)+' · '+safeText(item.status||"pending")+
-        '</div><div class="data-meta">'+safeText(item.payment_method||"")+' · '+
-        safeText(formatDate(item.created_at))+'</div></div>').join("")
+      ? rows.map(item=>'<div class="data-row"><div class="data-title">'+formatMoney(item.amount)+' · '+safeText(item.status||"pending")+'</div><div class="data-meta">'+safeText(item.payment_method||"")+' · '+safeText(formatDate(item.created_at))+'</div></div>').join("")
       : '<p class="empty">अभी कोई withdrawal request नहीं है।</p>';
   }
 }
 
 async function loadAdminData(){
   const panel=document.getElementById("adminPanel");
-  if(!currentUser){
-    panel.style.display="none";
-    return;
-  }
-
+  if(!currentUser){panel.style.display="none";return;}
   message("adminMessage","Admin permission जाँची जा रही है...");
-  const {data:profile,error:profileError}=await supabaseClient
-    .from("profiles")
-    .select("role")
-    .eq("id",currentUser.id)
-    .single();
-
-  if(profileError || profile?.role!=="admin"){
-    panel.style.display="none";
-    return;
-  }
-
+  const {data:profile,error:profileError}=await supabaseClient.from("profiles").select("role").eq("id",currentUser.id).single();
+  if(profileError||profile?.role!=="admin"){panel.style.display="none";return;}
   panel.style.display="block";
   message("adminMessage","Admin data लोड हो रहा है...");
-
   const [usersResult,walletsResult]=await Promise.all([
     supabaseClient.from("profiles").select("id,full_name,phone,role").order("created_at",{ascending:false}),
     supabaseClient.from("wallets").select("balance")
   ]);
-
-  if(usersResult.error || walletsResult.error){
-    message("adminMessage","Error: "+(usersResult.error||walletsResult.error).message);
-    return;
+  if(usersResult.error||walletsResult.error){
+    message("adminMessage","Error: "+(usersResult.error||walletsResult.error).message);return;
   }
-
-  const users=usersResult.data||[];
-  const wallets=walletsResult.data||[];
+  const users=usersResult.data||[], wallets=walletsResult.data||[];
   const totalBalance=wallets.reduce((sum,item)=>sum+Number(item.balance||0),0);
-
   document.getElementById("adminUsers").textContent=String(users.length);
   document.getElementById("adminWallets").textContent=formatMoney(totalBalance);
   document.getElementById("adminUsersList").innerHTML=users.length
-    ? users.map(user=>
-      '<div class="data-row">'+
-      '<div class="data-title">'+safeText(user.full_name||"No Name")+'</div>'+
-      '<div class="data-meta">Phone: '+safeText(user.phone||"Not added")+
-      ' · Role: '+safeText(user.role||"user")+'</div>'+
-      '<div class="data-meta">User ID: '+safeText(user.id)+'</div>'+
-      '</div>'
-    ).join("")
+    ? users.map(user=>'<div class="data-row"><div class="data-title">'+safeText(user.full_name||"No Name")+'</div><div class="data-meta">Phone: '+safeText(user.phone||"Not added")+' · Role: '+safeText(user.role||"user")+'</div><div class="data-meta">User ID: '+safeText(user.id)+'</div></div>').join("")
     : '<p class="empty">अभी कोई user नहीं है।</p>';
-
   message("adminMessage","Admin data successfully loaded.");
-  await loadAdminWithdrawals();
+  await Promise.all([loadAdminWithdrawals(),loadAdminCategories()]);
 }
 
 async function adminAdjustWallet(){
@@ -370,54 +338,155 @@ async function adminAdjustWallet(){
   if(!description){msg.textContent="बदलाव का कारण लिखें।";return;}
   msg.textContent="Wallet update हो रहा है...";
   const {data,error}=await supabaseClient.rpc("admin_adjust_wallet",{
-    p_user_id:userId,
-    p_amount:amount,
-    p_action:action,
-    p_description:description
+    p_user_id:userId,p_amount:amount,p_action:action,p_description:description
   });
   if(error){msg.textContent="Error: "+error.message;return;}
   msg.textContent="Wallet updated. नया balance: "+formatMoney(data);
   document.getElementById("walletAdjustAmount").value="";
   document.getElementById("walletAdjustDescription").value="";
-  await refreshWallet();
-  await loadAdminData();
+  await refreshWallet();await loadAdminData();
+}
+
+/* CATEGORY MANAGEMENT */
+async function loadAdminCategories(){
+  const list=document.getElementById("adminCategoriesList");
+  if(!list)return;
+  list.innerHTML='<p class="empty">Categories loading...</p>';
+  const {data:categories,error}=await supabaseClient.from("product_categories")
+    .select("id,name,slug,is_active,sort_order").order("sort_order",{ascending:true}).order("name",{ascending:true});
+  if(error){
+    list.innerHTML='<p class="empty">Category error: '+safeText(error.message)+'</p>';
+    message("categoryAdminMessage","Category table या admin policy जाँचें।");
+    return;
+  }
+  if(!categories?.length){
+    list.innerHTML='<p class="empty">अभी कोई category नहीं है।</p>';return;
+  }
+  list.innerHTML=categories.map((cat,index)=>{
+    const active=cat.is_active;
+    return '<div class="data-row">'+
+      '<div class="data-title">'+(index+1)+'. '+safeText(cat.name)+'</div>'+
+      '<div class="data-meta">Slug: '+safeText(cat.slug)+' · '+(active?'Active':'Inactive')+' · Order: '+safeText(cat.sort_order)+'</div>'+
+      '<div class="admin-actions">'+
+      '<button class="small-btn secondary" onclick="editCategory('+Number(cat.id)+')">Edit</button>'+
+      '<button class="small-btn secondary" onclick="toggleCategory('+Number(cat.id)+','+(!active)+')">'+(active?'Deactivate':'Activate')+'</button>'+
+      '<button class="small-btn secondary" onclick="moveCategory('+Number(cat.id)+',-1)">Move Up</button>'+
+      '<button class="small-btn secondary" onclick="moveCategory('+Number(cat.id)+',1)">Move Down</button>'+
+      '<button class="small-btn danger" onclick="deleteCategory('+Number(cat.id)+')">Delete</button>'+
+      '</div></div>';
+  }).join("");
+  message("categoryAdminMessage","कुल categories: "+categories.length);
+}
+
+async function addCategory(){
+  const name=document.getElementById("newCategoryName").value.trim();
+  let slug=document.getElementById("newCategorySlug").value.trim();
+  if(!name){message("categoryAdminMessage","Category का नाम लिखें।");return;}
+  if(!slug)slug=makeSlug(name);
+  slug=makeSlug(slug);
+  if(!slug){message("categoryAdminMessage","सही English slug डालें।");return;}
+  message("categoryAdminMessage","Category add हो रही है...");
+  const {data:lastRows,error:lastError}=await supabaseClient.from("product_categories")
+    .select("sort_order").order("sort_order",{ascending:false}).limit(1);
+  if(lastError){message("categoryAdminMessage","Error: "+lastError.message);return;}
+  const nextOrder=(lastRows?.[0]?.sort_order||0)+1;
+  const {error}=await supabaseClient.from("product_categories")
+    .insert({name,slug,sort_order:nextOrder,is_active:true});
+  if(error){message("categoryAdminMessage","Add error: "+error.message);return;}
+  document.getElementById("newCategoryName").value="";
+  document.getElementById("newCategorySlug").value="";
+  message("categoryAdminMessage","नई category जोड़ दी गई।");
+  await loadAdminCategories();
+}
+
+async function editCategory(id){
+  const {data:cat,error}=await supabaseClient.from("product_categories")
+    .select("name,slug").eq("id",id).single();
+  if(error||!cat){message("categoryAdminMessage","Category नहीं मिली: "+(error?.message||""));return;}
+  const newName=window.prompt("Category का नया नाम:",cat.name);
+  if(newName===null)return;
+  const cleanName=newName.trim();
+  if(!cleanName){message("categoryAdminMessage","नाम खाली नहीं हो सकता।");return;}
+  const newSlugInput=window.prompt("Category का slug:",cat.slug);
+  if(newSlugInput===null)return;
+  const newSlug=makeSlug(newSlugInput);
+  if(!newSlug){message("categoryAdminMessage","सही slug डालें।");return;}
+  message("categoryAdminMessage","Category update हो रही है...");
+  if(cleanName!==cat.name){
+    const {error:productError}=await supabaseClient.from("products")
+      .update({category:cleanName}).eq("category",cat.name);
+    if(productError){message("categoryAdminMessage","Products update नहीं हुए: "+productError.message+"; Category rename नहीं की गई।");return;}
+  }
+  const {error:updateError}=await supabaseClient.from("product_categories")
+    .update({name:cleanName,slug:newSlug}).eq("id",id);
+  if(updateError){message("categoryAdminMessage","Update error: "+updateError.message);return;}
+  message("categoryAdminMessage","Category update हो गई।");
+  await loadAdminCategories();
+}
+
+async function toggleCategory(id,active){
+  const {error}=await supabaseClient.from("product_categories")
+    .update({is_active:active}).eq("id",id);
+  if(error){message("categoryAdminMessage","Status update error: "+error.message);return;}
+  message("categoryAdminMessage",active?"Category Active कर दी गई।":"Category Inactive कर दी गई।");
+  await loadAdminCategories();
+}
+
+async function moveCategory(id,direction){
+  const {data:rows,error}=await supabaseClient.from("product_categories")
+    .select("id,sort_order").order("sort_order",{ascending:true}).order("id",{ascending:true});
+  if(error){message("categoryAdminMessage","Order load error: "+error.message);return;}
+  const index=(rows||[]).findIndex(row=>Number(row.id)===Number(id));
+  const otherIndex=index+direction;
+  if(index<0||otherIndex<0||otherIndex>=rows.length)return;
+  const first=rows[index],second=rows[otherIndex];
+  const firstOrder=first.sort_order,secondOrder=second.sort_order;
+  const {error:firstError}=await supabaseClient.from("product_categories")
+    .update({sort_order:secondOrder}).eq("id",first.id);
+  if(firstError){message("categoryAdminMessage","Order update error: "+firstError.message);return;}
+  const {error:secondError}=await supabaseClient.from("product_categories")
+    .update({sort_order:firstOrder}).eq("id",second.id);
+  if(secondError){message("categoryAdminMessage","Order partially update हुआ: "+secondError.message);return;}
+  message("categoryAdminMessage","Category का क्रम बदल गया।");
+  await loadAdminCategories();
+}
+
+async function deleteCategory(id){
+  const {data:cat,error:catError}=await supabaseClient.from("product_categories")
+    .select("name").eq("id",id).single();
+  if(catError||!cat){message("categoryAdminMessage","Category नहीं मिली।");return;}
+  const {count,error:countError}=await supabaseClient.from("products")
+    .select("id",{count:"exact",head:true}).eq("category",cat.name);
+  if(countError){message("categoryAdminMessage","Products check error: "+countError.message);return;}
+  if((count||0)>0){
+    message("categoryAdminMessage","इस category में "+count+" products हैं। पहले उन products की category बदलें या इसे Inactive करें।");
+    return;
+  }
+  if(!window.confirm('क्या "'+cat.name+'" category delete करनी है?'))return;
+  const {error}=await supabaseClient.from("product_categories").delete().eq("id",id);
+  if(error){message("categoryAdminMessage","Delete error: "+error.message);return;}
+  message("categoryAdminMessage","Category delete हो गई।");
+  await loadAdminCategories();
 }
 
 async function loadAdminWithdrawals(){
   const list=document.getElementById("adminWithdrawalsList");
   const msg=document.getElementById("withdrawalAdminMessage");
-  if(!currentUser || document.getElementById("adminPanel").style.display==="none"){
-    if(list)list.innerHTML='<p class="empty">Admin login जरूरी है।</p>';
-    return;
+  if(!currentUser||document.getElementById("adminPanel").style.display==="none"){
+    if(list)list.innerHTML='<p class="empty">Admin login जरूरी है।</p>';return;
   }
   msg.textContent="Withdrawal requests लोड हो रही हैं...";
   const {data:rows,error}=await supabaseClient.from("withdrawals")
     .select("id,user_id,amount,payment_method,account_details,status,created_at")
     .order("created_at",{ascending:false}).limit(100);
-  if(error){
-    msg.textContent="Withdrawal load error: "+error.message;
-    list.innerHTML='<p class="empty">Requests लोड नहीं हुईं।</p>';
-    return;
-  }
-  const items=rows||[];
-  const pending=items.filter(item=>String(item.status||"").toLowerCase()==="pending").length;
+  if(error){msg.textContent="Withdrawal load error: "+error.message;list.innerHTML='<p class="empty">Requests लोड नहीं हुईं।</p>';return;}
+  const items=rows||[],pending=items.filter(item=>String(item.status||"").toLowerCase()==="pending").length;
   msg.textContent="कुल requests: "+items.length+" · Pending: "+pending;
-  list.innerHTML=items.length ? items.map(item=>{
-    const id=safeText(String(item.id));
-    const status=String(item.status||"pending").toLowerCase();
-    const actions=status==="pending"
-      ? '<div class="admin-action-row">'+
-        '<button onclick="updateWithdrawalStatus(\''+id+'\',\'approved\')">Approve</button>'+
-        '<button class="danger" onclick="updateWithdrawalStatus(\''+id+'\',\'rejected\')">Reject</button></div>'
-      : '';
-    return '<div class="data-row">'+
-      '<div class="data-title">Request #'+id+' · '+formatMoney(item.amount)+'</div>'+
-      '<div class="data-meta">Status: '+safeText(status)+' · Method: '+safeText(item.payment_method||"Not provided")+'</div>'+
-      '<div class="data-meta">User ID: '+safeText(item.user_id||"")+'</div>'+
-      '<div class="data-meta">Payment details: '+safeText(item.account_details||"Not provided")+'</div>'+
-      '<div class="data-meta">Date: '+safeText(formatDate(item.created_at))+'</div>'+actions+
-      '</div>';
-  }).join("") : '<p class="empty">अभी कोई withdrawal request नहीं है।</p>';
+  list.innerHTML=items.length?items.map(item=>{
+    const id=safeText(String(item.id)),status=String(item.status||"pending").toLowerCase();
+    const actions=status==="pending"?'<div class="admin-actions"><button onclick="updateWithdrawalStatus(\''+id+'\',\'approved\')">Approve</button><button class="danger" onclick="updateWithdrawalStatus(\''+id+'\',\'rejected\')">Reject</button></div>':'';
+    return '<div class="data-row"><div class="data-title">Request #'+id+' · '+formatMoney(item.amount)+'</div><div class="data-meta">Status: '+safeText(status)+' · Method: '+safeText(item.payment_method||"Not provided")+'</div><div class="data-meta">User ID: '+safeText(item.user_id||"")+'</div><div class="data-meta">Payment details: '+safeText(item.account_details||"Not provided")+'</div><div class="data-meta">Date: '+safeText(formatDate(item.created_at))+'</div>'+actions+'</div>';
+  }).join(""):'<p class="empty">अभी कोई withdrawal request नहीं है।</p>';
 }
 
 async function updateWithdrawalStatus(withdrawalId,newStatus){
@@ -428,8 +497,7 @@ async function updateWithdrawalStatus(withdrawalId,newStatus){
   if(!window.confirm("क्या आप इस withdrawal request को "+action+" करना चाहते हैं?"))return;
   msg.textContent="Request update हो रही है...";
   const {error}=await supabaseClient.rpc("admin_update_withdrawal",{
-    p_withdrawal_id:Number(withdrawalId),
-    p_new_status:newStatus
+    p_withdrawal_id:Number(withdrawalId),p_new_status:newStatus
   });
   if(error){msg.textContent="Update error: "+error.message;return;}
   msg.textContent="Withdrawal request "+newStatus+" कर दी गई।";
@@ -443,8 +511,7 @@ async function saveProfile(){
   if(!name){message("profileMessage","Full Name भरें।");return;}
   message("profileMessage","Saving...");
   const {error}=await supabaseClient.from("profiles")
-    .update({full_name:name,phone:phone,updated_at:new Date().toISOString()})
-    .eq("id",currentUser.id);
+    .update({full_name:name,phone:phone,updated_at:new Date().toISOString()}).eq("id",currentUser.id);
   if(error){message("profileMessage","Error: "+error.message);return;}
   const {error:metadataError}=await supabaseClient.auth.updateUser({data:{full_name:name,phone:phone}});
   if(metadataError){message("profileMessage","Profile saved, but account details sync error: "+metadataError.message);return;}
@@ -462,9 +529,7 @@ async function changePassword(){
   if(newPassword!==confirmPassword){message("profileMessage","नया Password और Confirm Password एक जैसे नहीं हैं।");return;}
   if(oldPassword===newPassword){message("profileMessage","नया Password पुराने से अलग रखें।");return;}
   message("profileMessage","Password verify हो रहा है...");
-  const {error:loginError}=await supabaseClient.auth.signInWithPassword({
-    email:currentUser.email,password:oldPassword
-  });
+  const {error:loginError}=await supabaseClient.auth.signInWithPassword({email:currentUser.email,password:oldPassword});
   if(loginError){message("profileMessage","Current Password गलत है।");return;}
   const {error:updateError}=await supabaseClient.auth.updateUser({password:newPassword});
   if(updateError){message("profileMessage","Password error: "+updateError.message);return;}
@@ -489,8 +554,7 @@ async function uploadPhoto(){
   const {data}=supabaseClient.storage.from("avatars").getPublicUrl(filePath);
   const photoUrl=data.publicUrl;
   const {error:profileError}=await supabaseClient.from("profiles")
-    .update({avatar_url:photoUrl,updated_at:new Date().toISOString()})
-    .eq("id",currentUser.id);
+    .update({avatar_url:photoUrl,updated_at:new Date().toISOString()}).eq("id",currentUser.id);
   if(profileError){message("profileMessage","Profile error: "+profileError.message);return;}
   document.getElementById("avatar").src=photoUrl;
   document.getElementById("photoFile").value="";
