@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RAHULRAM9</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// Fallback CDN: if jsDelivr fails, load Supabase from unpkg.
+window.__supabaseLibraryReady = !!(window.supabase && window.supabase.createClient);
+if (!window.__supabaseLibraryReady) {
+  document.write('<script src="https://unpkg.com/@supabase/supabase-js@2"><\/script>');
+}
+</script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#081426;color:white;font-family:Arial,sans-serif;padding:20px}
@@ -72,8 +79,8 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
 <input id="fullName" type="text" placeholder="Enter full name">
 <label>Phone Number (Signup के लिए)</label>
 <input id="phone" type="tel" placeholder="Enter phone number">
-<button onclick="signup()">Create Account</button>
-<button class="secondary" onclick="login()">Login</button>
+<button type="button" onclick="signup()">Create Account</button>
+<button type="button" class="secondary" onclick="login()">Login</button>
 <p id="authMessage"></p>
 </div>
 
@@ -221,6 +228,12 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
 <script>
 const SUPABASE_URL = "https://phimnowliepfntltiacu.supabase.co";
 const SUPABASE_KEY = "sb_publishable_9yn-gBZyDYkGlRTWRrLHEg_1WGv6jeh";
+if (!window.supabase || typeof window.supabase.createClient !== "function") {
+  const authBox = document.getElementById("authBox");
+  const authMessage = document.getElementById("authMessage");
+  if (authMessage) authMessage.textContent = "Supabase library load नहीं हुई। Internet चालू करके पेज Reload करें।";
+  throw new Error("Supabase JavaScript library unavailable");
+}
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let currentUser = null;
 let storeProducts = [];
@@ -250,6 +263,7 @@ function makeSlug(value){
 }
 
 async function signup(){
+  try {
   const email=document.getElementById("email").value.trim();
   const password=document.getElementById("password").value;
   const name=document.getElementById("fullName").value.trim();
@@ -262,9 +276,11 @@ async function signup(){
   if(error){message("authMessage",error.message);return;}
   if(data.session){await loadProfile(data.user);}
   else{message("authMessage","Account बन गया। Email confirmation करें, फिर Login करें।");}
+  } catch (err) { message("authMessage", "Signup error: " + (err?.message || "कृपया दोबारा कोशिश करें।")); }
 }
 
 async function login(){
+  try {
   const email=document.getElementById("email").value.trim();
   const password=document.getElementById("password").value;
   if(!email||!password){message("authMessage","Email और Password भरें।");return;}
@@ -272,6 +288,7 @@ async function login(){
   const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
   if(error){message("authMessage",error.message);return;}
   await loadProfile(data.user);
+  } catch (err) { message("authMessage", "Login error: " + (err?.message || "कृपया दोबारा कोशिश करें।")); }
 }
 
 async function loadProfile(user){
@@ -364,17 +381,4 @@ async function loadAdminData(){
     message("adminMessage","Error: "+(usersResult.error||walletsResult.error).message);return;
   }
   const users=usersResult.data||[], wallets=walletsResult.data||[];
-  const totalBalance=wallets.reduce((sum,item)=>sum+Number(item.balance||0),0);
-  document.getElementById("adminUsers").textContent=String(users.length);
-  document.getElementById("adminWallets").textContent=formatMoney(totalBalance);
-  document.getElementById("adminUsersList").innerHTML=users.length
-    ? users.map(user=>'<div class="data-row"><div class="data-title">'+safeText(user.full_name||"No Name")+'</div><div class="data-meta">Phone: '+safeText(user.phone||"Not added")+' · Role: '+safeText(user.role||"user")+'</div><div class="data-meta">User ID: '+safeText(user.id)+'</div></div>').join("")
-    : '<p class="empty">अभी कोई user नहीं है।</p>';
-  message("adminMessage","Admin data successfully loaded.");
-  await Promise.all([loadAdminWithdrawals(),loadAdminCategories(),loadAdminProducts()]);
-}
-
-async function adminAdjustWallet(){
-  const msg=document.getElementById("walletAdminMessage");
-  if(!currentUser){msg.textContent="पहले Admin login करें।";return;}
-  const userId=document.ge
+  const totalBalance=wallets.reduce((sum,item)=>sum+Number(item.balance|
