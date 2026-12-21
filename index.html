@@ -35,9 +35,6 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
 .status{color:#e6bd63}
 .notice{background:#0b1a30;border-radius:10px;padding:12px;color:#cbd5e1;font-size:13px;line-height:1.5}
 #adminPanel{display:none}
-.admin-action-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.admin-action-row button{margin:6px 0}
-button.danger{background:#8f3340;color:white}
 </style>
 </head>
 <body>
@@ -129,13 +126,11 @@ button.danger{background:#8f3340;color:white}
   </div>
   <hr>
   <h3 style="color:#e6bd63">Withdrawal Management</h3>
-  <p class="small" style="text-align:left">Pending withdrawal requests को यहाँ देखें और approve या reject करें।</p>
+  <p class="small" style="text-align:left">Pending withdrawal requests यहाँ देखें और approve या reject करें।</p>
   <button class="secondary" onclick="loadAdminWithdrawals()">Refresh Withdrawal Requests</button>
   <p id="withdrawalAdminMessage"></p>
   <div id="adminWithdrawalsList" class="data-list"><p class="empty">Withdrawal requests लोड हो रही हैं...</p></div>
-  <div class="notice">
-    ध्यान दें: Approve करने से केवल request का status approved होगा। इससे अपने-आप बैंक/UPI payment नहीं होगा। Payment खुद verify करके अलग से करें। Reject करने पर भी अभी wallet में automatic refund नहीं होगा। Account details निजी रखें।
-  </div>
+  <div class="notice">ध्यान दें: Approve करने से केवल request का status approved होगा। इससे अपने-आप बैंक/UPI payment नहीं होगा। Payment अलग से verify करके करें। Reject करने पर automatic wallet refund नहीं होगा। Payment details निजी रखें।</div>
 </div>
 
 <hr>
@@ -362,6 +357,32 @@ async function loadAdminData(){
   await loadAdminWithdrawals();
 }
 
+async function adminAdjustWallet(){
+  const msg=document.getElementById("walletAdminMessage");
+  if(!currentUser){msg.textContent="पहले Admin login करें।";return;}
+  const userId=document.getElementById("walletTargetUserId").value.trim();
+  const amount=Number(document.getElementById("walletAdjustAmount").value);
+  const action=document.getElementById("walletAdjustAction").value;
+  const description=document.getElementById("walletAdjustDescription").value.trim();
+  const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if(!uuidPattern.test(userId)){msg.textContent="सही User ID डालें।";return;}
+  if(!Number.isFinite(amount)||amount<=0){msg.textContent="सही positive amount डालें।";return;}
+  if(!description){msg.textContent="बदलाव का कारण लिखें।";return;}
+  msg.textContent="Wallet update हो रहा है...";
+  const {data,error}=await supabaseClient.rpc("admin_adjust_wallet",{
+    p_user_id:userId,
+    p_amount:amount,
+    p_action:action,
+    p_description:description
+  });
+  if(error){msg.textContent="Error: "+error.message;return;}
+  msg.textContent="Wallet updated. नया balance: "+formatMoney(data);
+  document.getElementById("walletAdjustAmount").value="";
+  document.getElementById("walletAdjustDescription").value="";
+  await refreshWallet();
+  await loadAdminData();
+}
+
 async function loadAdminWithdrawals(){
   const list=document.getElementById("adminWithdrawalsList");
   const msg=document.getElementById("withdrawalAdminMessage");
@@ -402,47 +423,102 @@ async function loadAdminWithdrawals(){
 async function updateWithdrawalStatus(withdrawalId,newStatus){
   const msg=document.getElementById("withdrawalAdminMessage");
   if(!currentUser){msg.textContent="पहले Admin login करें।";return;}
+  if(!["approved","rejected"].includes(newStatus)){msg.textContent="Invalid status";return;}
   const action=newStatus==="approved"?"Approve":"Reject";
   if(!window.confirm("क्या आप इस withdrawal request को "+action+" करना चाहते हैं?"))return;
   msg.textContent="Request update हो रही है...";
-  const {data,error}=await supabaseClient.rpc("admin_update_withdrawal",{
-    p_withdrawal_id:withdrawalId,
+  const {error}=await supabaseClient.rpc("admin_update_withdrawal",{
+    p_withdrawal_id:Number(withdrawalId),
     p_new_status:newStatus
   });
   if(error){msg.textContent="Update error: "+error.message;return;}
   msg.textContent="Withdrawal request "+newStatus+" कर दी गई।";
   await loadAdminWithdrawals();
-  await refreshWallet();
-}
-
-async function adminAdjustWallet(){
-  const msg=document.getElementById("walletAdminMessage");
-  if(!currentUser){msg.textContent="पहले Admin login करें।";return;}
-  const userId=document.getElementById("walletTargetUserId").value.trim();
-  const amount=Number(document.getElementById("walletAdjustAmount").value);
-  const action=document.getElementById("walletAdjustAction").value;
-  const description=document.getElementById("walletAdjustDescription").value.trim();
-  const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  if(!uuidPattern.test(userId)){msg.textContent="सही User ID डालें।";return;}
-  if(!Number.isFinite(amount)||amount<=0){msg.textContent="सही positive amount डालें।";return;}
-  if(!description){msg.textContent="बदलाव का कारण लिखें।";return;}
-  msg.textContent="Wallet update हो रहा है...";
-  const {data,error}=await supabaseClient.rpc("admin_adjust_wallet",{
-    p_user_id:userId,
-    p_amount:amount,
-    p_action:action,
-    p_description:description
-  });
-  if(error){msg.textContent="Error: "+error.message;return;}
-  msg.textContent="Wallet updated. नया balance: "+formatMoney(data);
-  document.getElementById("walletAdjustAmount").value="";
-  document.getElementById("walletAdjustDescription").value="";
-  await refreshWallet();
-  await loadAdminData();
 }
 
 async function saveProfile(){
   if(!currentUser)return;
   const name=document.getElementById("editName").value.trim();
   const phone=document.getElementById("editPhone").value.trim();
-  if(!name){message("profileMessage
+  if(!name){message("profileMessage","Full Name भरें।");return;}
+  message("profileMessage","Saving...");
+  const {error}=await supabaseClient.from("profiles")
+    .update({full_name:name,phone:phone,updated_at:new Date().toISOString()})
+    .eq("id",currentUser.id);
+  if(error){message("profileMessage","Error: "+error.message);return;}
+  const {error:metadataError}=await supabaseClient.auth.updateUser({data:{full_name:name,phone:phone}});
+  if(metadataError){message("profileMessage","Profile saved, but account details sync error: "+metadataError.message);return;}
+  message("profileMessage","Profile updated successfully!");
+  if(document.getElementById("adminPanel").style.display!=="none")await loadAdminData();
+}
+
+async function changePassword(){
+  if(!currentUser)return;
+  const oldPassword=document.getElementById("currentPassword").value;
+  const newPassword=document.getElementById("newPassword").value;
+  const confirmPassword=document.getElementById("confirmPassword").value;
+  if(!oldPassword||!newPassword||!confirmPassword){message("profileMessage","तीनों Password भरें।");return;}
+  if(newPassword.length<8){message("profileMessage","नया Password कम से कम 8 अक्षर का रखें।");return;}
+  if(newPassword!==confirmPassword){message("profileMessage","नया Password और Confirm Password एक जैसे नहीं हैं।");return;}
+  if(oldPassword===newPassword){message("profileMessage","नया Password पुराने से अलग रखें।");return;}
+  message("profileMessage","Password verify हो रहा है...");
+  const {error:loginError}=await supabaseClient.auth.signInWithPassword({
+    email:currentUser.email,password:oldPassword
+  });
+  if(loginError){message("profileMessage","Current Password गलत है।");return;}
+  const {error:updateError}=await supabaseClient.auth.updateUser({password:newPassword});
+  if(updateError){message("profileMessage","Password error: "+updateError.message);return;}
+  document.getElementById("currentPassword").value="";
+  document.getElementById("newPassword").value="";
+  document.getElementById("confirmPassword").value="";
+  message("profileMessage","Password successfully changed!");
+}
+
+async function uploadPhoto(){
+  if(!currentUser)return;
+  const file=document.getElementById("photoFile").files[0];
+  if(!file){message("profileMessage","पहले Gallery से फोटो चुनें।");return;}
+  if(!file.type.startsWith("image/")){message("profileMessage","सिर्फ Image File चुनें।");return;}
+  if(file.size>5*1024*1024){message("profileMessage","फोटो 5 MB से छोटी रखें।");return;}
+  message("profileMessage","Photo upload हो रही है...");
+  const extension=(file.name.split(".").pop()||"jpg").toLowerCase();
+  const filePath=currentUser.id+"/"+Date.now()+"."+extension;
+  const {error:uploadError}=await supabaseClient.storage.from("avatars")
+    .upload(filePath,file,{upsert:true,contentType:file.type});
+  if(uploadError){message("profileMessage","Upload error: "+uploadError.message);return;}
+  const {data}=supabaseClient.storage.from("avatars").getPublicUrl(filePath);
+  const photoUrl=data.publicUrl;
+  const {error:profileError}=await supabaseClient.from("profiles")
+    .update({avatar_url:photoUrl,updated_at:new Date().toISOString()})
+    .eq("id",currentUser.id);
+  if(profileError){message("profileMessage","Profile error: "+profileError.message);return;}
+  document.getElementById("avatar").src=photoUrl;
+  document.getElementById("photoFile").value="";
+  message("profileMessage","Profile Photo successfully uploaded!");
+}
+
+async function logout(){
+  await supabaseClient.auth.signOut();
+  currentUser=null;
+  document.getElementById("dashboard").style.display="none";
+  document.getElementById("adminPanel").style.display="none";
+  document.getElementById("authBox").style.display="block";
+  message("authMessage","आप Logout हो गए हैं।");
+}
+
+async function checkLogin(){
+  const {data}=await supabaseClient.auth.getSession();
+  if(data.session)await loadProfile(data.session.user);
+}
+supabaseClient.auth.onAuthStateChange((event,session)=>{
+  if(event==="SIGNED_OUT"){
+    currentUser=null;
+    document.getElementById("dashboard").style.display="none";
+    document.getElementById("adminPanel").style.display="none";
+    document.getElementById("authBox").style.display="block";
+  }
+});
+checkLogin();
+</script>
+</body>
+</html>
