@@ -4,14 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RAHULRAM9</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
-// Fallback CDN: if jsDelivr fails, load Supabase from unpkg.
-window.__supabaseLibraryReady = !!(window.supabase && window.supabase.createClient);
-if (!window.__supabaseLibraryReady) {
-  document.write('<script src="https://unpkg.com/@supabase/supabase-js@2"><\/script>');
-}
-</script>
+<!-- Supabase library: use unpkg because it was confirmed reachable on your phone. -->
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#081426;color:white;font-family:Arial,sans-serif;padding:20px}
@@ -381,4 +375,7 @@ async function loadAdminData(){
     message("adminMessage","Error: "+(usersResult.error||walletsResult.error).message);return;
   }
   const users=usersResult.data||[], wallets=walletsResult.data||[];
-  const totalBalance=wallets.reduce((sum,item)=>sum+Number(item.balance|
+  const totalBalance=wallets.reduce((sum,item)=>sum+Number(item.balance||0),0);
+  document.getElementById("adminUsers").textContent=String(users.length);
+  document.getElementById("adminWallets").textContent=formatMoney(totalBalance);
+  document.getElementById("adminUsersList").innerHTML=u
