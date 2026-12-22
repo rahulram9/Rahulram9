@@ -4,8 +4,31 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RAHULRAM9</title>
-<!-- Supabase library: use unpkg because it was confirmed reachable on your phone. -->
-<script src="https://unpkg.com/@supabase/supabase-js@2" onerror="window.__supabaseLoadFailed=true;window.addEventListener('DOMContentLoaded',function(){var m=document.getElementById('authMessage');if(m)m.textContent='Supabase library load नहीं हुई। Chrome में Internet जाँचकर Reload करें।';});"></script>
+<!-- Load Supabase from unpkg first, then jsDelivr if needed. -->
+<script>
+window.__supabaseReady = new Promise(function(resolve, reject) {
+  var urls = [
+    "https://unpkg.com/@supabase/supabase-js@2",
+    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"
+  ];
+  var index = 0;
+  function loadNext() {
+    if (index >= urls.length) {
+      reject(new Error("Supabase library दोनों CDN से load नहीं हुई। Internet या content blocker जाँचें।"));
+      return;
+    }
+    var script = document.createElement("script");
+    script.src = urls[index++];
+    script.onload = function() {
+      if (window.supabase && typeof window.supabase.createClient === "function") resolve(window.supabase);
+      else loadNext();
+    };
+    script.onerror = loadNext;
+    document.head.appendChild(script);
+  }
+  loadNext();
+});
+</script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#081426;color:white;font-family:Arial,sans-serif;padding:20px}
@@ -231,13 +254,22 @@ window.addEventListener("unhandledrejection", function(event) {
 
 const SUPABASE_URL = "https://phimnowliepfntltiacu.supabase.co";
 const SUPABASE_KEY = "sb_publishable_9yn-gBZyDYkGlRTWRrLHEg_1WGv6jeh";
-if (!window.supabase || typeof window.supabase.createClient !== "function") {
-  const authBox = document.getElementById("authBox");
-  const authMessage = document.getElementById("authMessage");
-  if (authMessage) authMessage.textContent = "Supabase library load नहीं हुई। Internet चालू करके पेज Reload करें।";
-  throw new Error("Supabase JavaScript library unavailable");
+let supabaseClient = null;
+async function ensureSupabase() {
+  if (supabaseClient) return supabaseClient;
+  const library = await window.__supabaseReady;
+  if (!library || typeof library.createClient !== "function") throw new Error("Supabase library उपलब्ध नहीं है।");
+  supabaseClient = library.createClient(SUPABASE_URL, SUPABASE_KEY);
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      currentUser = null;
+      document.getElementById("dashboard").style.display = "none";
+      document.getElementById("adminPanel").style.display = "none";
+      document.getElementById("authBox").style.display = "block";
+    }
+  });
+  return supabaseClient;
 }
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let currentUser = null;
 let storeProducts = [];
 let storeCategories = [];
@@ -267,6 +299,7 @@ function makeSlug(value){
 
 async function signup(){
   try {
+  await ensureSupabase();
   const email=document.getElementById("email").value.trim();
   const password=document.getElementById("password").value;
   const name=document.getElementById("fullName").value.trim();
@@ -284,6 +317,7 @@ async function signup(){
 
 async function login(){
   try {
+  await ensureSupabase();
   const email=document.getElementById("email").value.trim();
   const password=document.getElementById("password").value;
   if(!email||!password){message("authMessage","Email और Password भरें।");return;}
@@ -376,4 +410,410 @@ async function loadAdminData(){
   if(profileError||profile?.role!=="admin"){panel.style.display="none";return;}
   panel.style.display="block";
   message("adminMessage","Admin data लोड हो रहा है...");
-  const [usersResult,wall
+  const [usersResult,walletsResult]=await Promise.all([
+    supabaseClient.from("profiles").select("id,full_name,phone,role").order("created_at",{ascending:false}),
+    supabaseClient.from("wallets").select("balance")
+  ]);
+  if(usersResult.error||walletsResult.error){
+    message("adminMessage","Error: "+(usersResult.error||walletsResult.error).message);return;
+  }
+  const users=usersResult.data||[], wallets=walletsResult.data||[];
+  const totalBalance=wallets.reduce((sum,item)=>sum+Number(item.balance||0),0);
+  document.getElementById("adminUsers").textContent=String(users.length);
+  document.getElementById("adminWallets").textContent=formatMoney(totalBalance);
+  document.getElementById("adminUsersList").innerHTML=users.length
+    ? users.map(user=>'<div class="data-row"><div class="data-title">'+safeText(user.full_name||"No Name")+'</div><div class="data-meta">Phone: '+safeText(user.phone||"Not added")+' · Role: '+safeText(user.role||"user")+'</div><div class="data-meta">User ID: '+safeText(user.id)+'</div></div>').join("")
+    : '<p class="empty">अभी कोई user नहीं है।</p>';
+  message("adminMessage","Admin data successfully loaded.");
+  await Promise.all([loadAdminWithdrawals(),loadAdminCategories(),loadAdminProducts()]);
+}
+
+async function adminAdjustWallet(){
+  const msg=document.getElementById("walletAdminMessage");
+  if(!currentUser){msg.textContent="पहले Admin login करें।";return;}
+  const userId=document.getElementById("walletTargetUserId").value.trim();
+  const amount=Number(document.getElementById("walletAdjustAmount").value);
+  const action=document.getElementById("walletAdjustAction").value;
+  const description=document.getElementById("walletAdjustDescription").value.trim();
+  const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if(!uuidPattern.test(userId)){msg.textContent="सही User ID डालें।";return;}
+  if(!Number.isFinite(amount)||amount<=0){msg.textContent="सही positive amount डालें।";return;}
+  if(!description){msg.textContent="बदलाव का कारण लिखें।";return;}
+  msg.textContent="Wallet update हो रहा है...";
+  const {data,error}=await supabaseClient.rpc("admin_adjust_wallet",{
+    p_user_id:userId,p_amount:amount,p_action:action,p_description:description
+  });
+  if(error){msg.textContent="Error: "+error.message;return;}
+  msg.textContent="Wallet updated. नया balance: "+formatMoney(data);
+  document.getElementById("walletAdjustAmount").value="";
+  document.getElementById("walletAdjustDescription").value="";
+  await refreshWallet();await loadAdminData();
+}
+
+/* CATEGORY MANAGEMENT */
+async function loadAdminCategories(){
+  const list=document.getElementById("adminCategoriesList");
+  if(!list)return;
+  list.innerHTML='<p class="empty">Categories loading...</p>';
+  const {data:categories,error}=await supabaseClient.from("product_categories")
+    .select("id,name,slug,is_active,sort_order").order("sort_order",{ascending:true}).order("name",{ascending:true});
+  if(error){
+    list.innerHTML='<p class="empty">Category error: '+safeText(error.message)+'</p>';
+    message("categoryAdminMessage","Category table या admin policy जाँचें।");
+    return;
+  }
+  if(!categories?.length){
+    list.innerHTML='<p class="empty">अभी कोई category नहीं है।</p>';return;
+  }
+  storeCategories=categories;
+  const productSelect=document.getElementById("productCategory");
+  if(productSelect){const keep=productSelect.value;productSelect.innerHTML='<option value="">Category चुनें</option>'+categories.filter(c=>c.is_active).map(c=>'<option value="'+safeText(c.name)+'">'+safeText(c.name)+'</option>').join('');if(keep)productSelect.value=keep;}
+  list.innerHTML=categories.map((cat,index)=>{
+    const active=cat.is_active;
+    return '<div class="data-row">'+
+      '<div class="data-title">'+(index+1)+'. '+safeText(cat.name)+'</div>'+
+      '<div class="data-meta">Slug: '+safeText(cat.slug)+' · '+(active?'Active':'Inactive')+' · Order: '+safeText(cat.sort_order)+'</div>'+
+      '<div class="admin-actions">'+
+      '<button class="small-btn secondary" onclick="editCategory('+Number(cat.id)+')">Edit</button>'+
+      '<button class="small-btn secondary" onclick="toggleCategory('+Number(cat.id)+','+(!active)+')">'+(active?'Deactivate':'Activate')+'</button>'+
+      '<button class="small-btn secondary" onclick="moveCategory('+Number(cat.id)+',-1)">Move Up</button>'+
+      '<button class="small-btn secondary" onclick="moveCategory('+Number(cat.id)+',1)">Move Down</button>'+
+      '<button class="small-btn danger" onclick="deleteCategory('+Number(cat.id)+')">Delete</button>'+
+      '</div></div>';
+  }).join("");
+  message("categoryAdminMessage","कुल categories: "+categories.length);
+}
+
+async function loadStore(){
+  const [catResult,productResult]=await Promise.all([
+    supabaseClient.from("product_categories").select("id,name,slug,is_active,sort_order").eq("is_active",true).order("sort_order",{ascending:true}),
+    supabaseClient.from("products").select("id,name,description,price,image_url,stock,category,subcategory,is_active").eq("is_active",true).order("created_at",{ascending:false})
+  ]);
+  if(catResult.error){document.getElementById("storeCategories").innerHTML='<p class="empty">Category error: '+safeText(catResult.error.message)+'</p>';return;}
+  if(productResult.error){document.getElementById("storeProducts").innerHTML='<p class="empty">Product error: '+safeText(productResult.error.message)+'</p>';return;}
+  storeCategories=catResult.data||[];storeProducts=productResult.data||[];
+  renderStoreCategories();renderStoreProducts();renderCart();
+}
+function showStore(){
+  document.getElementById("storeSection").style.display="block";
+  document.getElementById("storeSection").scrollIntoView({behavior:"smooth",block:"start"});
+  loadStore();
+}
+function hideStore(){document.getElementById("storeSection").style.display="none";document.getElementById("dashboard").scrollIntoView({behavior:"smooth",block:"start"});}
+function renderStoreCategories(){
+  const el=document.getElementById("storeCategories");
+  const buttons=[{name:"all",label:"All Products"},...storeCategories.map(c=>({name:c.name,label:c.name}))];
+  el.innerHTML=buttons.map(c=>'<button class="'+(selectedStoreCategory===c.name?'active':'secondary')+'" onclick="filterStoreCategory('+JSON.stringify(c.name).replace(/</g,'\\u003c')+')">'+safeText(c.label)+'</button>').join("");
+}
+function filterStoreCategory(name){selectedStoreCategory=name;renderStoreCategories();renderStoreProducts();}
+function renderStoreProducts(){
+  const el=document.getElementById("storeProducts");
+  const rows=storeProducts.filter(p=>selectedStoreCategory==="all"||p.category===selectedStoreCategory);
+  if(!rows.length){el.innerHTML='<p class="empty">इस Category में अभी कोई Product उपलब्ध नहीं है।</p>';return;}
+  el.innerHTML=rows.map(p=>{
+    const image=p.image_url?'<img src="'+safeText(p.image_url)+'" alt="'+safeText(p.name)+'" loading="lazy">':'<div style="height:125px;background:#263b59;border-radius:8px;display:grid;place-items:center;color:#b9c5d5">No Image</div>';
+    return '<article class="product-card">'+image+'<h4>'+safeText(p.name)+'</h4><p>'+safeText(p.category||"Other")+'</p><strong>'+formatMoney(p.price)+'</strong><p>'+safeText(p.description||"")+'</p><p>Stock: '+Number(p.stock||0)+'</p><button onclick="addToCart('+Number(p.id)+')" '+(Number(p.stock||0)<=0?'disabled':'')+'>Add to Cart</button></article>';
+  }).join("");
+}
+function addToCart(id){
+  const p=storeProducts.find(x=>Number(x.id)===Number(id));if(!p)return;
+  const quantity=Number(cart[id]||0);if(quantity>=Number(p.stock||0)){alert("इतना stock उपलब्ध नहीं है।");return;}
+  cart[id]=quantity+1;renderCart();
+}
+function changeCart(id,delta){
+  const p=storeProducts.find(x=>Number(x.id)===Number(id));if(!p)return;
+  const next=Number(cart[id]||0)+delta;
+  if(next<=0)delete cart[id];else if(next<=Number(p.stock||0))cart[id]=next;
+  renderCart();
+}
+function renderCart(){
+  const el=document.getElementById("cartItems");if(!el)return;
+  const ids=Object.keys(cart);let count=0,total=0;
+  if(!ids.length){el.innerHTML='<p class="empty">Cart खाली है।</p>';}
+  else{el.innerHTML=ids.map(id=>{
+    const p=storeProducts.find(x=>Number(x.id)===Number(id));if(!p)return "";
+    const q=Number(cart[id]);count+=q;total+=Number(p.price||0)*q;
+    return '<div class="cart-line"><div><strong>'+safeText(p.name)+'</strong><div class="data-meta">'+formatMoney(p.price)+' × '+q+'</div></div><div><button class="secondary" onclick="changeCart('+Number(id)+',-1)">−</button><button class="secondary" onclick="changeCart('+Number(id)+',1)">+</button></div></div>';
+  }).join("");}
+  document.getElementById("cartCount").textContent=String(count);
+  document.getElementById("cartTotal").textContent=formatMoney(total);
+}
+function resetProductForm(){
+  editingProductId=null;
+  ["productName","productDescription","productPrice","productImage","productSubcategory"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("productStock").value="0";document.getElementById("productCategory").value="";
+  document.getElementById("saveProductButton").textContent="Add Product";
+}
+async function saveProduct(){
+  const name=document.getElementById("productName").value.trim();
+  const category=document.getElementById("productCategory").value;
+  const price=Number(document.getElementById("productPrice").value);
+  const stock=Number(document.getElementById("productStock").value);
+  const imageUrl=document.getElementById("productImage").value.trim();
+  const description=document.getElementById("productDescription").value.trim();
+  const subcategory=document.getElementById("productSubcategory").value.trim();
+  const msg=document.getElementById("productAdminMessage");
+  if(!name||!category){msg.textContent="Product Name और Category जरूरी हैं।";return;}
+  if(!Number.isFinite(price)||price<0||!Number.isInteger(stock)||stock<0){msg.textContent="Price और Stock सही भरें।";return;}
+  if(imageUrl){try{const u=new URL(imageUrl);if(!["http:","https:"].includes(u.protocol))throw new Error();}catch(e){msg.textContent="Image URL सही https/http link होना चाहिए।";return;}}
+  const payload={name,category,price,stock,image_url:imageUrl||null,description:description||null,subcategory:subcategory||null,is_active:true};
+  msg.textContent="Product save हो रहा है...";
+  const result=editingProductId
+    ? await supabaseClient.from("products").update(payload).eq("id",editingProductId)
+    : await supabaseClient.from("products").insert(payload);
+  if(result.error){msg.textContent="Product save error: "+result.error.message;return;}
+  msg.textContent=editingProductId?"Product update हो गया।":"Product add हो गया।";
+  resetProductForm();await loadStore();await loadAdminProducts();
+}
+async function loadAdminProducts(){
+  const el=document.getElementById("adminProductsList");if(!el)return;
+  const {data,error}=await supabaseClient.from("products").select("id,name,price,stock,category,is_active").order("created_at",{ascending:false}).limit(200);
+  if(error){el.innerHTML='<p class="empty">Product load error: '+safeText(error.message)+'</p>';return;}
+  const rows=data||[];
+  el.innerHTML=rows.length?rows.map(p=>'<div class="data-row"><div class="data-title">'+safeText(p.name)+'</div><div class="data-meta">'+safeText(p.category||"Other")+' · '+formatMoney(p.price)+' · Stock: '+Number(p.stock||0)+' · '+(p.is_active?'Active':'Inactive')+'</div><div class="admin-actions"><button class="small-btn secondary" onclick="editProduct('+Number(p.id)+')">Edit</button><button class="small-btn secondary" onclick="toggleProduct('+Number(p.id)+','+(!p.is_active)+')">'+(p.is_active?'Hide':'Show')+'</button></div></div>').join(""):'<p class="empty">अभी कोई Product नहीं है।</p>';
+}
+async function editProduct(id){
+  const {data,error}=await supabaseClient.from("products").select("id,name,description,price,image_url,stock,category,subcategory").eq("id",id).single();
+  if(error||!data){message("productAdminMessage","Product load error: "+(error?.message||"Not found"));return;}
+  editingProductId=data.id;
+  document.getElementById("productName").value=data.name||"";
+  document.getElementById("productDescription").value=data.description||"";
+  document.getElementById("productPrice").value=data.price??0;
+  document.getElementById("productImage").value=data.image_url||"";
+  document.getElementById("productStock").value=data.stock??0;
+  document.getElementById("productCategory").value=data.category||"";
+  document.getElementById("productSubcategory").value=data.subcategory||"";
+  document.getElementById("saveProductButton").textContent="Update Product";
+  document.getElementById("productName").scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function toggleProduct(id,active){
+  const {error}=await supabaseClient.from("products").update({is_active:active}).eq("id",id);
+  if(error){message("productAdminMessage","Status update error: "+error.message);return;}
+  message("productAdminMessage",active?"Product Store में दिखेगा।":"Product Store से छिपा दिया गया।");
+  await loadAdminProducts();await loadStore();
+}
+
+async function addCategory(){
+  const name=document.getElementById("newCategoryName").value.trim();
+  let slug=document.getElementById("newCategorySlug").value.trim();
+  if(!name){message("categoryAdminMessage","Category का नाम लिखें।");return;}
+  if(!slug)slug=makeSlug(name);
+  slug=makeSlug(slug);
+  if(!slug){message("categoryAdminMessage","सही English slug डालें।");return;}
+  message("categoryAdminMessage","Category add हो रही है...");
+  const {data:lastRows,error:lastError}=await supabaseClient.from("product_categories")
+    .select("sort_order").order("sort_order",{ascending:false}).limit(1);
+  if(lastError){message("categoryAdminMessage","Error: "+lastError.message);return;}
+  const nextOrder=(lastRows?.[0]?.sort_order||0)+1;
+  const {error}=await supabaseClient.from("product_categories")
+    .insert({name,slug,sort_order:nextOrder,is_active:true});
+  if(error){message("categoryAdminMessage","Add error: "+error.message);return;}
+  document.getElementById("newCategoryName").value="";
+  document.getElementById("newCategorySlug").value="";
+  message("categoryAdminMessage","नई category जोड़ दी गई।");
+  await loadAdminCategories();
+}
+
+async function editCategory(id){
+  const {data:cat,error}=await supabaseClient.from("product_categories")
+    .select("name,slug").eq("id",id).single();
+  if(error||!cat){message("categoryAdminMessage","Category नहीं मिली: "+(error?.message||""));return;}
+  const newName=window.prompt("Category का नया नाम:",cat.name);
+  if(newName===null)return;
+  const cleanName=newName.trim();
+  if(!cleanName){message("categoryAdminMessage","नाम खाली नहीं हो सकता।");return;}
+  const newSlugInput=window.prompt("Category का slug:",cat.slug);
+  if(newSlugInput===null)return;
+  const newSlug=makeSlug(newSlugInput);
+  if(!newSlug){message("categoryAdminMessage","सही slug डालें।");return;}
+  message("categoryAdminMessage","Category update हो रही है...");
+  if(cleanName!==cat.name){
+    const {error:productError}=await supabaseClient.from("products")
+      .update({category:cleanName}).eq("category",cat.name);
+    if(productError){message("categoryAdminMessage","Products update नहीं हुए: "+productError.message+"; Category rename नहीं की गई।");return;}
+  }
+  const {error:updateError}=await supabaseClient.from("product_categories")
+    .update({name:cleanName,slug:newSlug}).eq("id",id);
+  if(updateError){message("categoryAdminMessage","Update error: "+updateError.message);return;}
+  message("categoryAdminMessage","Category update हो गई।");
+  await loadAdminCategories();
+}
+
+async function toggleCategory(id,active){
+  const {error}=await supabaseClient.from("product_categories")
+    .update({is_active:active}).eq("id",id);
+  if(error){message("categoryAdminMessage","Status update error: "+error.message);return;}
+  message("categoryAdminMessage",active?"Category Active कर दी गई।":"Category Inactive कर दी गई।");
+  await loadAdminCategories();
+}
+
+async function moveCategory(id,direction){
+  const {data:rows,error}=await supabaseClient.from("product_categories")
+    .select("id,sort_order").order("sort_order",{ascending:true}).order("id",{ascending:true});
+  if(error){message("categoryAdminMessage","Order load error: "+error.message);return;}
+  const index=(rows||[]).findIndex(row=>Number(row.id)===Number(id));
+  const otherIndex=index+direction;
+  if(index<0||otherIndex<0||otherIndex>=rows.length)return;
+  const first=rows[index],second=rows[otherIndex];
+  const firstOrder=first.sort_order,secondOrder=second.sort_order;
+  const {error:firstError}=await supabaseClient.from("product_categories")
+    .update({sort_order:secondOrder}).eq("id",first.id);
+  if(firstError){message("categoryAdminMessage","Order update error: "+firstError.message);return;}
+  const {error:secondError}=await supabaseClient.from("product_categories")
+    .update({sort_order:firstOrder}).eq("id",second.id);
+  if(secondError){message("categoryAdminMessage","Order partially update हुआ: "+secondError.message);return;}
+  message("categoryAdminMessage","Category का क्रम बदल गया।");
+  await loadAdminCategories();
+}
+
+async function deleteCategory(id){
+  const {data:cat,error:catError}=await supabaseClient.from("product_categories")
+    .select("name").eq("id",id).single();
+  if(catError||!cat){message("categoryAdminMessage","Category नहीं मिली।");return;}
+  const {count,error:countError}=await supabaseClient.from("products")
+    .select("id",{count:"exact",head:true}).eq("category",cat.name);
+  if(countError){message("categoryAdminMessage","Products check error: "+countError.message);return;}
+  if((count||0)>0){
+    message("categoryAdminMessage","इस category में "+count+" products हैं। पहले उन products की category बदलें या इसे Inactive करें।");
+    return;
+  }
+  if(!window.confirm('क्या "'+cat.name+'" category delete करनी है?'))return;
+  const {error}=await supabaseClient.from("product_categories").delete().eq("id",id);
+  if(error){message("categoryAdminMessage","Delete error: "+error.message);return;}
+  message("categoryAdminMessage","Category delete हो गई।");
+  await loadAdminCategories();
+}
+
+async function loadAdminWithdrawals(){
+  const list=document.getElementById("adminWithdrawalsList");
+  const msg=document.getElementById("withdrawalAdminMessage");
+  if(!currentUser||document.getElementById("adminPanel").style.display==="none"){
+    if(list)list.innerHTML='<p class="empty">Admin login जरूरी है।</p>';return;
+  }
+  msg.textContent="Withdrawal requests लोड हो रही हैं...";
+  const {data:rows,error}=await supabaseClient.from("withdrawals")
+    .select("id,user_id,amount,payment_method,account_details,status,created_at")
+    .order("created_at",{ascending:false}).limit(100);
+  if(error){msg.textContent="Withdrawal load error: "+error.message;list.innerHTML='<p class="empty">Requests लोड नहीं हुईं।</p>';return;}
+  const items=rows||[],pending=items.filter(item=>String(item.status||"").toLowerCase()==="pending").length;
+  msg.textContent="कुल requests: "+items.length+" · Pending: "+pending;
+  list.innerHTML=items.length?items.map(item=>{
+    const id=safeText(String(item.id)),status=String(item.status||"pending").toLowerCase();
+    const actions=status==="pending"?'<div class="admin-actions"><button onclick="updateWithdrawalStatus(\''+id+'\',\'approved\')">Approve</button><button class="danger" onclick="updateWithdrawalStatus(\''+id+'\',\'rejected\')">Reject</button></div>':'';
+    return '<div class="data-row"><div class="data-title">Request #'+id+' · '+formatMoney(item.amount)+'</div><div class="data-meta">Status: '+safeText(status)+' · Method: '+safeText(item.payment_method||"Not provided")+'</div><div class="data-meta">User ID: '+safeText(item.user_id||"")+'</div><div class="data-meta">Payment details: '+safeText(item.account_details||"Not provided")+'</div><div class="data-meta">Date: '+safeText(formatDate(item.created_at))+'</div>'+actions+'</div>';
+  }).join(""):'<p class="empty">अभी कोई withdrawal request नहीं है।</p>';
+}
+
+async function updateWithdrawalStatus(withdrawalId,newStatus){
+  const msg=document.getElementById("withdrawalAdminMessage");
+  if(!currentUser){msg.textContent="पहले Admin login करें।";return;}
+  if(!["approved","rejected"].includes(newStatus)){msg.textContent="Invalid status";return;}
+  const action=newStatus==="approved"?"Approve":"Reject";
+  if(!window.confirm("क्या आप इस withdrawal request को "+action+" करना चाहते हैं?"))return;
+  msg.textContent="Request update हो रही है...";
+  const {error}=await supabaseClient.rpc("admin_update_withdrawal",{
+    p_withdrawal_id:Number(withdrawalId),p_new_status:newStatus
+  });
+  if(error){msg.textContent="Update error: "+error.message;return;}
+  msg.textContent="Withdrawal request "+newStatus+" कर दी गई।";
+  await loadAdminWithdrawals();
+}
+
+async function saveProfile(){
+  if(!currentUser)return;
+  const name=document.getElementById("editName").value.trim();
+  const phone=document.getElementById("editPhone").value.trim();
+  if(!name){message("profileMessage","Full Name भरें।");return;}
+  message("profileMessage","Saving...");
+  const {error}=await supabaseClient.from("profiles")
+    .update({full_name:name,phone:phone,updated_at:new Date().toISOString()}).eq("id",currentUser.id);
+  if(error){message("profileMessage","Error: "+error.message);return;}
+  const {error:metadataError}=await supabaseClient.auth.updateUser({data:{full_name:name,phone:phone}});
+  if(metadataError){message("profileMessage","Profile saved, but account details sync error: "+metadataError.message);return;}
+  message("profileMessage","Profile updated successfully!");
+  if(document.getElementById("adminPanel").style.display!=="none")await loadAdminData();
+}
+
+async function changePassword(){
+  if(!currentUser)return;
+  const oldPassword=document.getElementById("currentPassword").value;
+  const newPassword=document.getElementById("newPassword").value;
+  const confirmPassword=document.getElementById("confirmPassword").value;
+  if(!oldPassword||!newPassword||!confirmPassword){message("profileMessage","तीनों Password भरें।");return;}
+  if(newPassword.length<8){message("profileMessage","नया Password कम से कम 8 अक्षर का रखें।");return;}
+  if(newPassword!==confirmPassword){message("profileMessage","नया Password और Confirm Password एक जैसे नहीं हैं।");return;}
+  if(oldPassword===newPassword){message("profileMessage","नया Password पुराने से अलग रखें।");return;}
+  message("profileMessage","Password verify हो रहा है...");
+  const {error:loginError}=await supabaseClient.auth.signInWithPassword({email:currentUser.email,password:oldPassword});
+  if(loginError){message("profileMessage","Current Password गलत है।");return;}
+  const {error:updateError}=await supabaseClient.auth.updateUser({password:newPassword});
+  if(updateError){message("profileMessage","Password error: "+updateError.message);return;}
+  document.getElementById("currentPassword").value="";
+  document.getElementById("newPassword").value="";
+  document.getElementById("confirmPassword").value="";
+  message("profileMessage","Password successfully changed!");
+}
+
+async function uploadPhoto(){
+  if(!currentUser)return;
+  const file=document.getElementById("photoFile").files[0];
+  if(!file){message("profileMessage","पहले Gallery से फोटो चुनें।");return;}
+  if(!file.type.startsWith("image/")){message("profileMessage","सिर्फ Image File चुनें।");return;}
+  if(file.size>5*1024*1024){message("profileMessage","फोटो 5 MB से छोटी रखें।");return;}
+  message("profileMessage","Photo upload हो रही है...");
+  const extension=(file.name.split(".").pop()||"jpg").toLowerCase();
+  const filePath=currentUser.id+"/"+Date.now()+"."+extension;
+  const {error:uploadError}=await supabaseClient.storage.from("avatars")
+    .upload(filePath,file,{upsert:true,contentType:file.type});
+  if(uploadError){message("profileMessage","Upload error: "+uploadError.message);return;}
+  const {data}=supabaseClient.storage.from("avatars").getPublicUrl(filePath);
+  const photoUrl=data.publicUrl;
+  const {error:profileError}=await supabaseClient.from("profiles")
+    .update({avatar_url:photoUrl,updated_at:new Date().toISOString()}).eq("id",currentUser.id);
+  if(profileError){message("profileMessage","Profile error: "+profileError.message);return;}
+  document.getElementById("avatar").src=photoUrl;
+  document.getElementById("photoFile").value="";
+  message("profileMessage","Profile Photo successfully uploaded!");
+}
+
+async function logout(){
+  await supabaseClient.auth.signOut();
+  currentUser=null;
+  document.getElementById("dashboard").style.display="none";
+  document.getElementById("adminPanel").style.display="none";
+  document.getElementById("authBox").style.display="block";
+  message("authMessage","आप Logout हो गए हैं।");
+}
+
+async function checkLogin(){
+  try {
+    await ensureSupabase();
+    const {data,error}=await supabaseClient.auth.getSession();
+    if(error) throw error;
+    if(data.session) await loadProfile(data.session.user);
+    else message("authMessage", "Email और Password डालकर Login करें।");
+  } catch (err) {
+    message("authMessage", "Connection error: " + (err?.message || "Internet जाँचकर Reload करें।"));
+  }
+}
+// Wire the two auth buttons immediately; show a visible message for every outcome.
+window.signup = signup;
+window.login = login;
+document.getElementById("signupButton").addEventListener("click", function () {
+  const button = this;
+  button.disabled = true;
+  message("authMessage", "Create Account बटन काम कर रहा है... कृपया प्रतीक्षा करें।");
+  Promise.resolve(signup()).catch(err => message("authMessage", "Signup error: " + (err?.message || String(err))))
+    .finally(() => { button.disabled = false; });
+});
+document.getElementById("loginButton").addEventListener("click", function () {
+  const button = this;
+  button.disabled = true;
+  message("authMessage", "Login बटन काम कर रहा है... कृपया प्रतीक्षा करें।");
+  Promise.resolve(login()).catch(err => message("authMessage", "Login error: " + (err?.message || String(err))))
+    .finally(() => { button.disabled = false; });
+});
+checkLogin();
+</script>
+</body>
+</html>
