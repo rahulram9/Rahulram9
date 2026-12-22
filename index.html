@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RAHULRAM9</title>
 <!-- Supabase library: use unpkg because it was confirmed reachable on your phone. -->
-<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2" onerror="window.__supabaseLoadFailed=true;window.addEventListener('DOMContentLoaded',function(){var m=document.getElementById('authMessage');if(m)m.textContent='Supabase library load नहीं हुई। Chrome में Internet जाँचकर Reload करें।';});"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#081426;color:white;font-family:Arial,sans-serif;padding:20px}
@@ -73,8 +73,8 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
 <input id="fullName" type="text" placeholder="Enter full name">
 <label>Phone Number (Signup के लिए)</label>
 <input id="phone" type="tel" placeholder="Enter phone number">
-<button type="button" onclick="signup()">Create Account</button>
-<button type="button" class="secondary" onclick="login()">Login</button>
+<button type="button" id="signupButton">Create Account</button>
+<button type="button" class="secondary" id="loginButton">Login</button>
 <p id="authMessage"></p>
 </div>
 
@@ -220,6 +220,15 @@ hr{border:0;border-top:1px solid #53647c;margin:22px 0}
 </div>
 
 <script>
+window.addEventListener("error", function(event) {
+  const box = document.getElementById("authMessage");
+  if (box && !box.textContent) box.textContent = "Website JavaScript error: " + (event.message || "Unknown error");
+});
+window.addEventListener("unhandledrejection", function(event) {
+  const box = document.getElementById("authMessage");
+  if (box) box.textContent = "Website error: " + (event.reason?.message || String(event.reason || "Unknown error"));
+});
+
 const SUPABASE_URL = "https://phimnowliepfntltiacu.supabase.co";
 const SUPABASE_KEY = "sb_publishable_9yn-gBZyDYkGlRTWRrLHEg_1WGv6jeh";
 if (!window.supabase || typeof window.supabase.createClient !== "function") {
@@ -367,15 +376,4 @@ async function loadAdminData(){
   if(profileError||profile?.role!=="admin"){panel.style.display="none";return;}
   panel.style.display="block";
   message("adminMessage","Admin data लोड हो रहा है...");
-  const [usersResult,walletsResult]=await Promise.all([
-    supabaseClient.from("profiles").select("id,full_name,phone,role").order("created_at",{ascending:false}),
-    supabaseClient.from("wallets").select("balance")
-  ]);
-  if(usersResult.error||walletsResult.error){
-    message("adminMessage","Error: "+(usersResult.error||walletsResult.error).message);return;
-  }
-  const users=usersResult.data||[], wallets=walletsResult.data||[];
-  const totalBalance=wallets.reduce((sum,item)=>sum+Number(item.balance||0),0);
-  document.getElementById("adminUsers").textContent=String(users.length);
-  document.getElementById("adminWallets").textContent=formatMoney(totalBalance);
-  document.getElementById("adminUsersList").innerHTML=u
+  const [usersResult,wall
