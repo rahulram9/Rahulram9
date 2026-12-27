@@ -32,6 +32,27 @@ button.alt{background:#263b59;color:#fff}button.red{background:#9f3434;color:whi
 .nav{display:flex;flex-wrap:wrap;gap:6px}.nav button{flex:1 1 130px}.avatar{width:90px;height:90px;object-fit:cover;border-radius:50%;border:3px solid var(--gold)}
 hr{border:0;border-top:1px solid var(--line);margin:18px 0}.danger-note{background:#382a20;padding:12px;border-radius:9px;color:#ffe0ae}
 @media(max-width:480px){body{padding:8px}.card{padding:13px}.brand{font-size:25px}}
+
+/* Premium RAHULRAM9 dashboard */
+.dashboard-shell{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start}
+.sidebar{background:linear-gradient(180deg,#102440,#09172a);border:1px solid #53647c;border-radius:18px;padding:14px;position:sticky;top:12px}
+.sidebar-brand{font-weight:900;letter-spacing:1px;color:var(--gold);font-size:20px;padding:8px 10px 16px}
+.sidebar .nav{display:grid;gap:7px}
+.sidebar .nav button{width:100%;text-align:left;margin:0;background:transparent;color:#dce6f3;border:1px solid transparent}
+.sidebar .nav button:hover,.sidebar .nav button:focus{background:#263b59;border-color:var(--gold);color:var(--gold)}
+.main-column{min-width:0}
+.profile-hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#102c4d,#17243b 55%,#4a3a20);border:1px solid #78633a;border-radius:18px;padding:22px;margin:0 0 15px;min-height:158px}
+.profile-hero:after{content:"";position:absolute;width:210px;height:210px;border:1px solid #e6bd6340;border-radius:50%;right:-55px;top:-80px;box-shadow:0 0 0 22px #e6bd6310,0 0 0 45px #e6bd6308}
+.hero-content{position:relative;z-index:1;display:flex;align-items:center;gap:15px}
+.hero-avatar{width:78px;height:78px;object-fit:cover;border-radius:50%;border:3px solid var(--gold);background:#263b59}
+.hero-name{font-size:24px;font-weight:800;color:#fff;margin:0 0 5px}
+.hero-tag{color:#e6bd63;font-size:13px}
+.stat-grid{margin:14px 0}
+.quick-grid .tile{cursor:default;transition:transform .2s,border-color .2s}
+.quick-grid .tile:hover{transform:translateY(-2px);border-color:var(--gold)}
+.section-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+@media(max-width:760px){.dashboard-shell{grid-template-columns:1fr}.sidebar{position:static;padding:10px}.sidebar-brand{padding:5px 8px}.sidebar .nav{display:flex;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px}.sidebar .nav button{flex:0 0 auto;width:auto;white-space:nowrap}.profile-hero{padding:17px}.hero-name{font-size:20px}}
+
 </style>
 </head>
 <body>
@@ -42,7 +63,7 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}.danger-note{backgrou
     <h2>Welcome / स्वागत है</h2>
     <div class="row"><button id="tabLogin">Login</button><button id="tabSignup" class="alt">Create Account</button></div>
     <label>Email</label><input id="email" type="email" autocomplete="email" placeholder="Email address">
-    <label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Password">
+    <label>Password</label><div class="row"><input id="password" type="password" autocomplete="current-password" placeholder="Password"><button type="button" class="alt" data-toggle-password="password">Show</button></div>
     <div id="signupFields" class="hidden">
       <label>Full Name</label><input id="fullName" placeholder="पूरा नाम">
       <label>Phone</label><input id="phone" type="tel" placeholder="Mobile number">
@@ -53,12 +74,18 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}.danger-note{backgrou
   </section>
 
   <main id="app" class="hidden">
-    <section class="card">
-      <div class="row" style="align-items:center"><div><h2 id="welcome">Dashboard</h2><p class="muted" id="userEmail"></p></div><div style="text-align:right"><button id="logout" class="red">Logout</button></div></div>
-      <nav class="nav">
-        <button data-page="home">Dashboard</button><button data-page="store">Store</button><button data-page="orders">My Orders</button><button data-page="wallet">Wallet</button><button data-page="profile">Profile</button><button data-page="admin" id="adminNav" class="hidden">Admin</button>
-      </nav>
-    </section>
+    <div class="dashboard-shell">
+      <aside class="sidebar">
+        <div class="sidebar-brand">RAHULRAM9</div>
+        <nav class="nav">
+          <button data-page="home">⌂ &nbsp; Dashboard</button><button data-page="store">▣ &nbsp; Store</button><button data-page="orders">▤ &nbsp; My Orders</button><button data-page="wallet">₹ &nbsp; Wallet</button><button data-page="profile">◉ &nbsp; Profile</button><button data-page="admin" id="adminNav" class="hidden">⚙ &nbsp; Admin</button>
+        </nav>
+        <hr><p class="small" id="userEmail"></p><button id="logout" class="red" style="width:100%">Logout</button>
+      </aside>
+      <div class="main-column">
+        <section class="profile-hero">
+          <div class="hero-content"><img id="heroAvatar" class="hero-avatar" alt="Profile photo" src="https://placehold.co/90x90?text=RR9"><div><p class="hero-name" id="welcome">Welcome to RAHULRAM9</p><div class="hero-tag">YOUR DIGITAL WORLD · MEMBER DASHBOARD</div></div></div>
+        </section>
 
     <section id="page-home" class="page">
       <div class="grid">
@@ -90,15 +117,17 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}.danger-note{backgrou
       <div class="card"><h2>My Wallet</h2><div class="grid"><div class="tile"><div class="muted">Available Balance</div><div class="value" id="walletBalance">₹0.00</div></div><div class="tile"><div class="muted">Total Earnings</div><div class="value" id="walletEarnings">—</div></div></div><p id="walletMsg" class="msg"></p><h3>Transactions</h3><div id="transactions"></div><h3>Withdrawals</h3><div id="withdrawals"></div><div class="danger-note">Withdrawal requests तभी सक्रिय होंगे जब आपके मौजूदा database में सुरक्षित server-side withdrawal function और payment process सत्यापित हो जाए।</div></div>
     </section>
 
-    <section id="page-profile" class="page hidden"><div class="card"><h2>My Profile</h2><img id="avatar" class="avatar" alt="Profile photo"><label>Profile Photo</label><input id="photo" type="file" accept="image/*"><button id="uploadPhoto">Upload Photo</button><label>Full Name</label><input id="editName"><label>Phone</label><input id="editPhone"><label>Email</label><input id="profileEmail" disabled><label>User ID</label><input id="profileId" disabled><button id="saveProfile">Save Profile</button><hr><h3>Change Password</h3><label>New Password</label><input id="newPassword" type="password" minlength="6"><button id="changePassword">Update Password</button><p id="profileMsg" class="msg"></p></div></section>
+    <section id="page-profile" class="page hidden"><div class="card"><h2>My Profile</h2><img id="avatar" class="avatar" alt="Profile photo"><label>Profile Photo</label><input id="photo" type="file" accept="image/*"><button id="uploadPhoto">Upload Photo</button><label>Full Name</label><input id="editName"><label>Phone</label><input id="editPhone"><label>Email</label><input id="profileEmail" disabled><label>User ID</label><input id="profileId" disabled><button id="saveProfile">Save Profile</button><hr><h3>Change Password</h3><label>New Password</label><div class="row"><input id="newPassword" type="password" minlength="6"><button type="button" class="alt" data-toggle-password="newPassword">Show</button></div><button id="changePassword">Update Password</button><p id="profileMsg" class="msg"></p></div></section>
 
     <section id="page-admin" class="page hidden">
       <div class="card"><h2>Admin Dashboard</h2><p class="msg" id="adminMsg"></p><div class="grid"><div class="tile"><div class="muted">Registered Users</div><div class="value" id="adminUserCount">—</div></div><div class="tile"><div class="muted">Orders</div><div class="value" id="adminOrderCount">—</div></div></div>
         <h3>Registered Users</h3><div id="adminUsers"></div><hr><h3>Product Management</h3>
-        <label>Product Name</label><input id="pName"><label>Description</label><textarea id="pDescription" rows="2"></textarea><label>Price (₹)</label><input id="pPrice" type="number" min="0" step=".01"><label>Image URL</label><input id="pImage" type="url"><label>Stock</label><input id="pStock" type="number" min="0" step="1"><label>Category</label><input id="pCategory"><label>Subcategory</label><input id="pSubcategory"><button id="addProduct">Add Product</button><div id="adminProducts"></div>
+        <label>Product Name</label><input id="pName"><label>Description</label><textarea id="pDescription" rows="2"></textarea><label>Price (₹)</label><input id="pPrice" type="number" min="0" step=".01"><label>Product Photo (Gallery)</label><input id="pImageFile" type="file" accept="image/*"><label>Online Image URL</label><input id="pImage" type="url" placeholder="Image का direct URL यहाँ paste करें"><button type="button" id="googleImage" class="alt">Google Images में खोजें</button><p class="small">Google/Chrome में image खोलकर उसका direct image address यहाँ paste करें।</p><label>Stock</label><input id="pStock" type="number" min="0" step="1"><label>Category</label><input id="pCategory"><label>Subcategory</label><input id="pSubcategory"><button id="addProduct">Add Product</button><div id="adminProducts"></div>
         <hr><h3>Order Management</h3><div id="adminOrders"></div>
       </div>
     </section>
+      </div>
+    </div>
   </main>
   <p class="small">RAHULRAM9 · Secure access depends on Supabase Row Level Security policies.</p>
 </div>
@@ -137,10 +166,10 @@ $("tabLogin").onclick=()=>setMode("login");$("tabSignup").onclick=()=>setMode("s
 $("authSubmit").onclick=async()=>{try{await init();if(!db)throw Error("Supabase connect नहीं हुआ। Internet और project settings जाँचें।");const email=$("email").value.trim(),password=$("password").value;if(!email||!password)throw Error("Email और password भरें।");say("authMsg","Please wait…");if(authMode==="signup"){const {data,error}=await db.auth.signUp({email,password,options:{data:{full_name:$("fullName").value.trim(),phone:$("phone").value.trim()}}});if(error)throw error;if(data.session)await enterApp(data.user);else say("authMsg","Account बन गया। Email confirmation करके login करें।");}else{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;await enterApp(data.user);}}catch(e){say("authMsg",e.message||String(e));}};
 $("forgot").onclick=async()=>{try{await init();if(!db)throw Error("Supabase connect नहीं हुआ।");const email=$("email").value.trim();if(!email)throw Error("पहले Email भरें।");const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.href});if(error)throw error;say("authMsg","Password reset link email पर भेजा गया है।");}catch(e){say("authMsg",e.message);}};
 async function enterApp(u){if(enteredUserId===u.id)return;enteredUserId=u.id;user=u;$("auth").classList.add("hidden");$("app").classList.remove("hidden");$("userEmail").textContent=u.email||"";$("profileEmail").value=u.email||"";$("profileId").value=u.id;await loadProfile();await loadWallet();await loadStore();}
-async function loadProfile(){let {data,error}=await db.from("profiles").select("*").eq("id",user.id).maybeSingle();if(error){say("profileMsg","Profile read error: "+error.message);return;}if(!data){const ins=await db.from("profiles").insert({id:user.id,full_name:user.user_metadata?.full_name||"",phone:user.user_metadata?.phone||""}).select().single();if(ins.error){say("profileMsg","Profile create error: "+ins.error.message);return;}data=ins.data;}profile=data;$("welcome").textContent="Welcome, "+(data.full_name||"User");$("editName").value=data.full_name||"";$("editPhone").value=data.phone||"";$("avatar").src=data.avatar_url||"https://placehold.co/90x90?text=RR9";if(data.role==="admin"){$("adminNav").classList.remove("hidden");$("homeRole").textContent="Admin";}else $("homeRole").textContent="User";}
+async function loadProfile(){let {data,error}=await db.from("profiles").select("*").eq("id",user.id).maybeSingle();if(error){say("profileMsg","Profile read error: "+error.message);return;}if(!data){const ins=await db.from("profiles").insert({id:user.id,full_name:user.user_metadata?.full_name||"",phone:user.user_metadata?.phone||""}).select().single();if(ins.error){say("profileMsg","Profile create error: "+ins.error.message);return;}data=ins.data;}profile=data;$("welcome").textContent="Welcome, "+(data.full_name||"User");$("editName").value=data.full_name||"";$("editPhone").value=data.phone||"";$("avatar").src=data.avatar_url||"https://placehold.co/90x90?text=RR9";$("heroAvatar").src=$("avatar").src;if(data.role==="admin"){$("adminNav").classList.remove("hidden");$("homeRole").textContent="Admin";}else $("homeRole").textContent="User";}
 $("saveProfile").onclick=async()=>{try{const {error}=await db.from("profiles").update({full_name:$("editName").value.trim(),phone:$("editPhone").value.trim(),updated_at:new Date().toISOString()}).eq("id",user.id);if(error)throw error;await loadProfile();say("profileMsg","Profile updated.");}catch(e){say("profileMsg",e.message);}};
 $("changePassword").onclick=async()=>{try{const password=$("newPassword").value;if(password.length<6)throw Error("Password कम से कम 6 characters का होना चाहिए।");const {error}=await db.auth.updateUser({password});if(error)throw error;$("newPassword").value="";say("profileMsg","Password updated.");}catch(e){say("profileMsg",e.message);}};
-$("uploadPhoto").onclick=async()=>{try{const f=$("photo").files[0];if(!f)throw Error("पहले photo चुनें।");if(f.size>3*1024*1024)throw Error("Photo 3 MB से छोटी रखें।");const ext=(f.name.split(".").pop()||"jpg").replace(/[^a-z0-9]/gi,"");const path=user.id+"/avatar-"+Date.now()+"."+ext;const {error}=await db.storage.from("avatars").upload(path,f,{upsert:true,contentType:f.type});if(error)throw error;const {data}=db.storage.from("avatars").getPublicUrl(path);const up=await db.from("profiles").update({avatar_url:data.publicUrl,updated_at:new Date().toISOString()}).eq("id",user.id);if(up.error)throw up.error;$("avatar").src=data.publicUrl;say("profileMsg","Photo uploaded.");}catch(e){say("profileMsg","Photo upload error: "+e.message+" (avatars bucket/policy जाँचें)");}};
+$("uploadPhoto").onclick=async()=>{try{const f=$("photo").files[0];if(!f)throw Error("पहले photo चुनें।");if(f.size>3*1024*1024)throw Error("Photo 3 MB से छोटी रखें।");const ext=(f.name.split(".").pop()||"jpg").replace(/[^a-z0-9]/gi,"");const path=user.id+"/avatar-"+Date.now()+"."+ext;const {error}=await db.storage.from("avatars").upload(path,f,{upsert:true,contentType:f.type});if(error)throw error;const {data}=db.storage.from("avatars").getPublicUrl(path);const up=await db.from("profiles").update({avatar_url:data.publicUrl,updated_at:new Date().toISOString()}).eq("id",user.id);if(up.error)throw up.error;$("avatar").src=data.publicUrl;$("heroAvatar").src=data.publicUrl;say("profileMsg","Photo uploaded.");}catch(e){say("profileMsg","Photo upload error: "+e.message+" (avatars bucket/policy जाँचें)");}};
 async function loadWallet(){if(!user)return;const w=await db.from("wallets").select("balance").eq("user_id",user.id).maybeSingle();if(w.error){say("walletMsg","Wallet: "+w.error.message);$("walletBalance").textContent="—";}else{$("walletBalance").textContent=money(w.data?.balance);$("homeBalance").textContent=money(w.data?.balance);say("walletMsg",w.data?"Wallet loaded.":"Wallet record नहीं मिला; ₹0 दिखाया गया है।");}
 const t=await db.from("transactions").select("amount,type,description,status,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);$("transactions").innerHTML=t.error?`<p>${esc(t.error.message)}</p>`:t.data.length?t.data.map(x=>`<div class="listitem">${esc(x.type||"Transaction")} · ${money(x.amount)}<div class="muted">${esc(x.description||"")} · ${esc(x.status||"")} · ${esc(x.created_at||"")}</div></div>`).join(""):"No transactions yet.";
 const wd=await db.from("withdrawals").select("amount,payment_method,status,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);$("withdrawals").innerHTML=wd.error?`<p>${esc(wd.error.message)}</p>`:wd.data.length?wd.data.map(x=>`<div class="listitem">${money(x.amount)} · ${esc(x.status)}<div class="muted">${esc(x.payment_method||"")} · ${esc(x.created_at||"")}</div></div>`).join(""):"No withdrawals yet.";}
@@ -152,7 +181,10 @@ $("placeOrder").onclick=async()=>{try{const lines=Object.entries(cart).map(([pro
 async function loadOrders(){const r=await db.from("orders").select("*").eq("user_id",user.id).order("created_at",{ascending:false}).limit(50);$("myOrders").innerHTML=r.error?`<p>${esc(r.error.message)}</p>`:r.data.length?r.data.map(o=>`<div class="listitem"><b>Order #${esc(o.id)}</b> · ${money(o.total)}<div class="muted">${esc(o.status||"")} · ${esc(o.payment_method||"COD")} · ${esc(o.created_at||"")}</div></div>`).join(""):"अभी कोई order नहीं है।";}
 $("refreshOrders").onclick=loadOrders;
 async function loadAdmin(){if(profile?.role!=="admin"){say("adminMsg","Admin access नहीं है।");return;}const u=await db.from("profiles").select("id,full_name,phone,role,created_at").order("created_at",{ascending:false}).limit(100);$("adminUserCount").textContent=u.error?"—":u.data.length;$("adminUsers").innerHTML=u.error?esc(u.error.message):u.data.map(x=>`<div class="listitem">${esc(x.full_name||"No name")} · ${esc(x.role||"user")}<div class="muted">${esc(x.id)} · ${esc(x.phone||"")}</div></div>`).join("");const o=await db.from("orders").select("*").order("created_at",{ascending:false}).limit(100);$("adminOrderCount").textContent=o.error?"—":o.data.length;$("adminOrders").innerHTML=o.error?esc(o.error.message):o.data.map(x=>`<div class="listitem">#${esc(x.id)} · ${money(x.total)} · ${esc(x.status||"")}<div class="muted">${esc(x.customer_name||"")} · ${esc(x.phone||"")}</div></div>`).join("");const p=await db.from("products").select("*").order("created_at",{ascending:false}).limit(100);$("adminProducts").innerHTML=p.error?esc(p.error.message):(p.data||[]).map(x=>`<div class="listitem">${esc(x.name)} · ${money(x.price)} · Stock ${esc(x.stock)} · ${esc(x.category||"")}</div>`).join("");}
-$("addProduct").onclick=async()=>{try{if(profile?.role!=="admin")throw Error("Admin only.");const row={name:$("pName").value.trim(),description:$("pDescription").value.trim(),price:Number($("pPrice").value),image_url:$("pImage").value.trim()||null,stock:Number($("pStock").value||0),category:$("pCategory").value.trim()||null,subcategory:$("pSubcategory").value.trim()||null,is_active:true};if(!row.name||!Number.isFinite(row.price)||row.price<0)throw Error("Product name और valid price भरें।");const {error}=await db.from("products").insert(row);if(error)throw error;say("adminMsg","Product added.");["pName","pDescription","pPrice","pImage","pStock","pCategory","pSubcategory"].forEach(id=>$(id).value="");await loadAdmin();await loadStore();}catch(e){say("adminMsg",e.message);}};
+$("addProduct").onclick=async()=>{try{if(profile?.role!=="admin")throw Error("Admin only.");let imageUrl=$("pImage").value.trim()||null;const imageFile=$("pImageFile").files[0];if(imageFile){if(imageFile.size>5*1024*1024)throw Error("Product photo 5 MB से छोटी रखें।");const ext=(imageFile.name.split(".").pop()||"jpg").replace(/[^a-z0-9]/gi,"");const imagePath="products/"+user.id+"/"+Date.now()+"."+ext;const uploaded=await db.storage.from("product-images").upload(imagePath,imageFile,{upsert:true,contentType:imageFile.type});if(uploaded.error)throw Error("Product photo upload नहीं हुआ: "+uploaded.error.message+" (Supabase में product-images bucket और policies जाँचें)।");imageUrl=db.storage.from("product-images").getPublicUrl(imagePath).data.publicUrl;}const row={name:$("pName").value.trim(),description:$("pDescription").value.trim(),price:Number($("pPrice").value),image_url:imageUrl,stock:Number($("pStock").value||0),category:$("pCategory").value.trim()||null,subcategory:$("pSubcategory").value.trim()||null,is_active:true};if(!row.name||!Number.isFinite(row.price)||row.price<0)throw Error("Product name और valid price भरें।");const {error}=await db.from("products").insert(row);if(error)throw error;say("adminMsg","Product added.");["pName","pDescription","pPrice","pImage","pStock","pCategory","pSubcategory"].forEach(id=>$(id).value="");$("pImageFile").value="";await loadAdmin();await loadStore();}catch(e){say("adminMsg",e.message);}};
+
+document.querySelectorAll("[data-toggle-password]").forEach(b=>b.onclick=()=>{const field=$(b.dataset.togglePassword);if(!field)return;field.type=field.type==="password"?"text":"password";b.textContent=field.type==="password"?"Show":"Hide";});
+$("googleImage").onclick=()=>{const q=$("pName").value.trim()||"product image";window.open("https://www.google.com/search?tbm=isch&q="+encodeURIComponent(q),"_blank","noopener");};
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>showPage(b.dataset.page));document.querySelectorAll("[data-goto]").forEach(b=>b.onclick=()=>showPage(b.dataset.goto));$("logout").onclick=()=>db.auth.signOut();
 window.addEventListener("unhandledrejection",e=>console.error(e.reason));
 init().catch(()=>{});
